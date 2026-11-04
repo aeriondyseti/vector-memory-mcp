@@ -56,15 +56,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Plugin root is `plugin/`**: the manifest lives at `plugin/.claude-plugin/plugin.json` and the marketplace installs `plugin/` alone (a `git-subdir` source), so installs copy only the plugin, not the whole repo.
 - **hook-kit is a real dependency, no longer vendored**: hooks import `@aeriondyseti/hook-kit` from `plugin/package.json` + `plugin/bun.lock`, which Claude Code installs automatically into each cached plugin version. Removed the committed bundle, `scripts/vendor-hook-kit.ts`, the `vendor:hooks` scripts, and the CI drift guard.
 
+### Removed
+- **Context monitor**: the session-health alerts (context usage and compaction count, on `Stop` and `PostToolUse`) moved to their own `context-monitor` plugin (also in `aeriondyseti-plugins`); install it to keep them. With both plugins installed, every alert fired twice. Removed `context-monitor.ts`, the compaction-counter hook (`session-compact.ts`), and the monitor-state reset on `/clear`. The automatic waypoint checkpoints (compaction, `/clear`, `/exit`) are unchanged.
+
 ### Fixed
 - **Relevance outweighed by recency and use**: search scored a memory as weighted relevance + recency + utility, but relevance entered as the raw fused (RRF) score, ~0.03–0.18, against recency and utility on 0–1 — so in a store with memories of different ages a fresh, weak match outranked an older, exact one whatever the intent said. Relevance is now each candidate's fused score relative to the search's best. Conversation history results get the same normalization, so `history_weight` now means what it says (they were nearly always ranked below every memory).
 - **Keyword search works for natural-language questions**: the keyword (FTS5) lane required every word of the query, so a question like "Who leads the Scarlet Covenant?" matched nothing unless "who" appeared in a memory — in practice search ran on vectors alone. Queries are now built from content words (question and function words dropped, possessives split, FTS syntax neutralised) and match memories containing **any** of them, BM25 ranking those that share more (and rarer) words first; `exact` mode still requires every content word. Requiring at least half the words was measured too and rejected: it won only on the 45-memory general benchmark and lost on ConvoMem (900 memories; MRR 0.704 before → 0.731 with any-word matching, 0.694 with half) and on a larger real-world corpus.
 - **Keyword hits are ranked**: memory keyword results were returned in insertion order and fed to the fusion as if ranked; they are now ordered by BM25 (`ORDER BY rank`), as conversation history already was.
 - **Keyword search stems words** (Porter): "migration" finds "migrating". Schema v3 rebuilds both FTS indexes with the stemming tokenizer from the rows they index, on first start after upgrading.
 - **Confidence counts only strong keyword hits**: the agreement bonus applies to keyword ranks ≤ 10, and a keyword-only result scores 0.40 when ranked that high, 0.20 otherwise.
-
-### Removed
-- **Context monitor**: the session-health alerts (context usage and compaction count, on `Stop` and `PostToolUse`) moved to their own `context-monitor` plugin (also in `aeriondyseti-plugins`); install it to keep them. With both plugins installed, every alert fired twice. Removed `context-monitor.ts`, the compaction-counter hook (`session-compact.ts`), and the monitor-state reset on `/clear`. The automatic waypoint checkpoints (compaction, `/clear`, `/exit`) are unchanged.
 
 ## [3.0.0] - 2026-09-27
 
@@ -101,17 +101,17 @@ and adopts a single global memory store. MCP surface grew from 11 to **69 tools*
 - **Plugin setup hook**: New `plugin-setup.sh` SessionStart hook that auto-installs dependencies and warms up the embedding model on first plugin use.
 - **Benchmark tracking**: `bun run benchmark:update` snapshots search quality metrics (MRR, P@1, P@5, R@5, NDCG@5) into BENCHMARKS.md, averaged over multiple runs.
 
-### Fixed
-- **Context monitor for autonomous sessions**: Run context monitor on `PostToolUse` events, not just `Notification`, so it fires during autonomous agent sessions.
-- **Port collision test stability**: Stabilized flaky port collision test with deterministic port allocation.
-- **Vector backfill after migration**: Backfill missing vectors in `_vec` tables after the vec0-to-BLOB migration, ensuring search works immediately after upgrade.
-- **Plugin manifest detection**: Fixed marketplace and MCP server detection issues with plugin directory structure.
-
 ### Changed
 - **Self-contained plugin directory**: `plugin/` has zero imports from `server/`. Shared utilities (ANSI codes, icons, message builders) are duplicated in `plugin/hooks/scripts/hooks-lib.ts`.
 - **Removed legacy LanceDB migration code**: Dropped `@lancedb/lancedb` and `apache-arrow` dependencies and all associated migration paths. Users on 1.x must upgrade through 2.2.x first.
 - **Removed RC branch tier**: Simplified release flow to `dev` → `main` only. No more `rc/*` branches.
 - **Removed publish skill**: Publishing workflow now documented in CLAUDE.md instead of a skill file.
+
+### Fixed
+- **Context monitor for autonomous sessions**: Run context monitor on `PostToolUse` events, not just `Notification`, so it fires during autonomous agent sessions.
+- **Port collision test stability**: Stabilized flaky port collision test with deterministic port allocation.
+- **Vector backfill after migration**: Backfill missing vectors in `_vec` tables after the vec0-to-BLOB migration, ensuring search works immediately after upgrade.
+- **Plugin manifest detection**: Fixed marketplace and MCP server detection issues with plugin directory structure.
 
 ## [2.2.3] - 2026-03-23
 
@@ -125,13 +125,13 @@ and adopts a single global memory store. MCP surface grew from 11 to **69 tools*
 
 ## [2.2.1] - 2026-03-23
 
-### Fixed
-- **macOS compatibility**: Dropped `sqlite-vec` native extension which required `sqlite3_load_extension`, unavailable on macOS system SQLite. Vector KNN search is now implemented as brute-force cosine similarity in JS over plain BLOB tables. No API changes.
-- **Removed unused `apache-arrow` dependency**: Was only a transitive dependency of LanceDB, not directly imported.
-
 ### Changed
 - **Vec tables migrated from vec0 to plain BLOB**: On first startup after upgrade, existing `vec0` virtual tables are automatically migrated to plain `(id TEXT, vector BLOB)` tables. Migration is transparent and one-time.
 - **LanceDB migration refactored**: Data extraction now runs in a subprocess (`scripts/lancedb-extract.ts`) to avoid native symbol collisions between `@lancedb/lancedb` and `bun:sqlite`.
+
+### Fixed
+- **macOS compatibility**: Dropped `sqlite-vec` native extension which required `sqlite3_load_extension`, unavailable on macOS system SQLite. Vector KNN search is now implemented as brute-force cosine similarity in JS over plain BLOB tables. No API changes.
+- **Removed unused `apache-arrow` dependency**: Was only a transitive dependency of LanceDB, not directly imported.
 
 ## [2.2.0] - 2026-03-19
 
@@ -144,13 +144,13 @@ and adopts a single global memory store. MCP surface grew from 11 to **69 tools*
 
 ## [2.1.1] - 2026-03-19
 
+### Added
+- **Release channels documentation**: README section covering `@latest`, `@rc`, and `@dev` install channels with usage warnings
+
 ### Fixed
 - **Publish workflow bash syntax error**: Fixed unescaped parentheses in dist-tag warning step that caused workflow failure after successful publish
 - **Dist-tag cascade without NPM_TOKEN**: Replaced `npm dist-tag add` (requires access token) with shadow `X.Y.Z-dev.0` publish using OIDC — no secrets needed
 - **Node 20 deprecation**: Upgraded `actions/checkout` and `actions/setup-node` to v6 (Node 24 native), bumped `node-version` to 24 LTS, dropped redundant `npm install -g npm@latest` step
-
-### Added
-- **Release channels documentation**: README section covering `@latest`, `@rc`, and `@dev` install channels with usage warnings
 
 ## [2.1.0] - 2026-03-19
 
@@ -160,46 +160,6 @@ and adopts a single global memory store. MCP surface grew from 11 to **69 tools*
 
 ## [2.0.0] - 2026-03-18
 
-### Breaking Changes
-- **SQLite replaces LanceDB**: Storage backend migrated from LanceDB (~845-file directory) to a single SQLite file using [sqlite-vec](https://github.com/asg017/sqlite-vec) for vector search and FTS5 for full-text search. Net new dependency footprint reduced to 24KB (sqlite-vec); LanceDB remains bundled temporarily for migration support (see Migration below).
-- **Bun runtime required**: Node.js support removed. The server now requires [Bun](https://bun.sh/) for `bun:sqlite` native SQLite bindings. The `dist/` build step and `@hono/node-server` dependency have been removed.
-- **Rename checkpoint to waypoint**: All "checkpoint" terminology renamed to "waypoint"
-  - MCP tools: `store_checkpoint` → `set_waypoint`, `get_checkpoint` → `get_waypoint`
-  - HTTP route: `GET /checkpoint` → `GET /waypoint`
-  - Metadata type field: `"checkpoint"` → `"waypoint"`
-  - Existing waypoint data (stored at UUID zero) remains compatible
-
-### Added
-- **`migrate` subcommand**: Run `vector-memory-mcp migrate` to convert LanceDB data to SQLite. Auto-detects legacy data at startup and prompts for migration.
-- **Lockfile-based port discovery**: Server writes `.vector-memory/server.lock` with `{port, pid}` on startup, enabling hooks to discover the correct port in multi-session scenarios.
-- **Server instructions**: MCP server now declares itself as the canonical memory system in tool descriptions
-- **Smoke test script**: `bun run smoke` for manual testing checklist
-- **Version-based debug logging**: Auto-enabled for `-dev.N` and `-rc.N` versions, or via `VECTOR_MEMORY_DEBUG=1`
-
-### Fixed
-- **MCP string-serialized arrays**: Added `asArray()` helper to handle MCP transports delivering array arguments as JSON strings (e.g., `for..of` iterating character-by-character)
-- **`isError` flag on validation errors**: All validation error responses now include `isError: true` per MCP convention
-- **Server version in MCP info**: Uses `VERSION` from `package.json` instead of hardcoded `"0.6.0"`
-- **Migration guard**: `runMigrate` now guards against missing LanceDB source on fresh installs
-- **Migration vector conversion**: Fixed `DataView` byteOffset/byteLength handling in `toFloatArray` — previously ignored view bounds, risking corrupted embeddings
-- **Migration hardening**: Warn on unexpected timestamp types instead of silent `Date.now()` fallback; close LanceDB connection after migration; quote paths in summary shell commands; handle `.sqlite` extension doubling
-- **Input validation**: Validate `query`, `history_after`, `history_before`, and `since` date parameters in MCP handlers and HTTP routes — reject malformed dates instead of passing `Invalid Date` downstream
-- **Empty FTS query guard**: Skip FTS MATCH when sanitized query is empty instead of crashing
-- **Waypoint soft-delete filter**: Exclude soft-deleted memories from waypoint `referencedMemories`
-- **Subagent UUID validation**: Validate subagent session filenames against UUID pattern (matching main session behavior)
-- **Publish workflow**: Add `NODE_AUTH_TOKEN` to dist-tag cascade step; always run typecheck for `@dev` publishes
-
-### Changed
-- **Direct TypeScript execution**: Package now runs `.ts` source directly via Bun instead of compiling to `dist/`. Simplifies development and eliminates stale-build issues.
-- **Hybrid search rewritten**: KNN (sqlite-vec) + FTS5 queries with manual Reciprocal Rank Fusion (k=60) replace LanceDB's built-in reranker chain. Service layer unchanged.
-- **CI/CD rewrite**: Three-tier dist-tag model (`@dev`/`@rc`/`@latest`) with branch-based RC publish flow
-
-### Removed
-- `dist/` build pipeline (`tsc` compilation, `prebuild`, `build` scripts)
-- `@hono/node-server` dependency and Node.js HTTP fallback code path
-- LanceDB schema files (`src/db/schema.ts`, `conversation.schema.ts`, `lancedb-utils.ts`)
-
-### Migration
 Users upgrading from 1.x with existing data should run:
 ```bash
 vector-memory-mcp migrate
@@ -215,6 +175,43 @@ mv .vector-memory/memories.db.lance-backup .vector-memory/memories.db
 
 LanceDB (`@lancedb/lancedb`, `apache-arrow`) ships as a production dependency in 2.0 solely to support migration. It will be removed in the next major version.
 
+### Added
+- **`migrate` subcommand**: Run `vector-memory-mcp migrate` to convert LanceDB data to SQLite. Auto-detects legacy data at startup and prompts for migration.
+- **Lockfile-based port discovery**: Server writes `.vector-memory/server.lock` with `{port, pid}` on startup, enabling hooks to discover the correct port in multi-session scenarios.
+- **Server instructions**: MCP server now declares itself as the canonical memory system in tool descriptions
+- **Smoke test script**: `bun run smoke` for manual testing checklist
+- **Version-based debug logging**: Auto-enabled for `-dev.N` and `-rc.N` versions, or via `VECTOR_MEMORY_DEBUG=1`
+
+### Changed
+- **BREAKING:** **SQLite replaces LanceDB**: Storage backend migrated from LanceDB (~845-file directory) to a single SQLite file using [sqlite-vec](https://github.com/asg017/sqlite-vec) for vector search and FTS5 for full-text search. Net new dependency footprint reduced to 24KB (sqlite-vec); LanceDB remains bundled temporarily for migration support (see the migration steps above).
+- **BREAKING:** **Bun runtime required**: Node.js support removed. The server now requires [Bun](https://bun.sh/) for `bun:sqlite` native SQLite bindings. The `dist/` build step and `@hono/node-server` dependency have been removed.
+- **BREAKING:** **Rename checkpoint to waypoint**: All "checkpoint" terminology renamed to "waypoint"
+  - MCP tools: `store_checkpoint` → `set_waypoint`, `get_checkpoint` → `get_waypoint`
+  - HTTP route: `GET /checkpoint` → `GET /waypoint`
+  - Metadata type field: `"checkpoint"` → `"waypoint"`
+  - Existing waypoint data (stored at UUID zero) remains compatible
+- **Direct TypeScript execution**: Package now runs `.ts` source directly via Bun instead of compiling to `dist/`. Simplifies development and eliminates stale-build issues.
+- **Hybrid search rewritten**: KNN (sqlite-vec) + FTS5 queries with manual Reciprocal Rank Fusion (k=60) replace LanceDB's built-in reranker chain. Service layer unchanged.
+- **CI/CD rewrite**: Three-tier dist-tag model (`@dev`/`@rc`/`@latest`) with branch-based RC publish flow
+
+### Removed
+- `dist/` build pipeline (`tsc` compilation, `prebuild`, `build` scripts)
+- `@hono/node-server` dependency and Node.js HTTP fallback code path
+- LanceDB schema files (`src/db/schema.ts`, `conversation.schema.ts`, `lancedb-utils.ts`)
+
+### Fixed
+- **MCP string-serialized arrays**: Added `asArray()` helper to handle MCP transports delivering array arguments as JSON strings (e.g., `for..of` iterating character-by-character)
+- **`isError` flag on validation errors**: All validation error responses now include `isError: true` per MCP convention
+- **Server version in MCP info**: Uses `VERSION` from `package.json` instead of hardcoded `"0.6.0"`
+- **Migration guard**: `runMigrate` now guards against missing LanceDB source on fresh installs
+- **Migration vector conversion**: Fixed `DataView` byteOffset/byteLength handling in `toFloatArray` — previously ignored view bounds, risking corrupted embeddings
+- **Migration hardening**: Warn on unexpected timestamp types instead of silent `Date.now()` fallback; close LanceDB connection after migration; quote paths in summary shell commands; handle `.sqlite` extension doubling
+- **Input validation**: Validate `query`, `history_after`, `history_before`, and `since` date parameters in MCP handlers and HTTP routes — reject malformed dates instead of passing `Invalid Date` downstream
+- **Empty FTS query guard**: Skip FTS MATCH when sanitized query is empty instead of crashing
+- **Waypoint soft-delete filter**: Exclude soft-deleted memories from waypoint `referencedMemories`
+- **Subagent UUID validation**: Validate subagent session filenames against UUID pattern (matching main session behavior)
+- **Publish workflow**: Add `NODE_AUTH_TOKEN` to dist-tag cascade step; always run typecheck for `@dev` publishes
+
 ## [1.1.0] - 2026-03-11
 
 ### Added
@@ -223,15 +220,15 @@ LanceDB (`@lancedb/lancedb`, `apache-arrow`) ships as a production dependency in
 - **Conversation history parser**: Incremental JSONL parser with chunking, overlap, and role extraction for Claude Code session logs
 - **Conversation history data layer**: Dedicated LanceDB table, repository, and service for conversation chunks with hybrid vector + FTS search
 
-### Fixed
-- **SQL injection in LanceDB where clauses**: Added `escapeLanceDbString()` helper to double single quotes in all 12 string interpolation sites across `MemoryRepository` and `ConversationHistoryRepository`
-- **`include_history` / `history_only` mutual exclusivity**: Now returns an error if both are set to `true` instead of silently preferring `history_only`
-
 ### Changed
 - **Shared reranker factory**: Extracted `createRerankerMutex()` into `lancedb-utils.ts`, replacing duplicate promise-mutex `getReranker()` methods in both repositories
 - **Shared test helpers**: Created `tests/utils/test-helpers.ts` with `EMBEDDING_DIM`, `fakeEmbedding()`, `createMockEmbeddings()`, `userLine()`, `assistantLine()` — eliminates duplication across 4 test files
 - **Test runner consistency**: Migrated 3 vitest test files back to bun:test (`vi.fn()` → `mock()`)
 - **`handleGetMemories` cleanup**: Converted inline arrow `format` to named `formatMemoryDetail()` function
+
+### Fixed
+- **SQL injection in LanceDB where clauses**: Added `escapeLanceDbString()` helper to double single quotes in all 12 string interpolation sites across `MemoryRepository` and `ConversationHistoryRepository`
+- **`include_history` / `history_only` mutual exclusivity**: Now returns an error if both are set to `true` instead of silently preferring `history_only`
 
 ## [1.0.2] - 2026-02-10
 
@@ -254,15 +251,6 @@ LanceDB (`@lancedb/lancedb`, `apache-arrow`) ships as a production dependency in
 
 ## [1.0.0] - 2026-02-09
 
-### Breaking Changes
-- **API rename**: All `handoff` terminology renamed to `checkpoint` throughout the codebase
-  - MCP tools: `store_handoff` → `store_checkpoint`, `get_handoff` → `get_checkpoint`
-  - Functions: `storeHandoff()` → `storeCheckpoint()`, `getLatestHandoff()` → `getLatestCheckpoint()`
-  - HTTP route: `/handoff` → `/checkpoint`
-  - Commands: `.claude/commands/handoff/` → `.claude/commands/checkpoint/`
-  - Metadata type field: `"handoff"` → `"checkpoint"`
-  - **Migration note**: Existing checkpoint data (stored at UUID zero) remains compatible, but client code using old tool names must be updated
-
 ### Added
 - **Hybrid search**: Combined vector + full-text search with RRF (Reciprocal Rank Fusion) for better retrieval
 - **Intent-based search**: 5 search intents (`continuity`, `fact_check`, `frequent`, `associative`, `explore`) with tuned weight profiles
@@ -273,20 +261,27 @@ LanceDB (`@lancedb/lancedb`, `apache-arrow`) ships as a production dependency in
 - **Node.js compatibility**: Support for Node.js environments in addition to Bun
 
 ### Changed
+- **BREAKING:** **API rename**: All `handoff` terminology renamed to `checkpoint` throughout the codebase
+  - MCP tools: `store_handoff` → `store_checkpoint`, `get_handoff` → `get_checkpoint`
+  - Functions: `storeHandoff()` → `storeCheckpoint()`, `getLatestHandoff()` → `getLatestCheckpoint()`
+  - HTTP route: `/handoff` → `/checkpoint`
+  - Commands: `.claude/commands/handoff/` → `.claude/commands/checkpoint/`
+  - Metadata type field: `"handoff"` → `"checkpoint"`
+  - **Migration note**: Existing checkpoint data (stored at UUID zero) remains compatible, but client code using old tool names must be updated
 - **Search is now read-only**: Access stats only update on explicit utilization (`vote`, `get`, `storeCheckpoint`)
 - **New memories get fair discovery**: `lastAccessed` initialized to creation time for recency scoring
 - **`vote()` tracks access**: Voting now also increments access count as explicit utilization signal
 - **`storeCheckpoint()` tracks utilized memories**: Memories referenced in checkpoint get access credit
 
-### Fixed
-- **LanceDB schema migration**: Auto-migrate pre-hybrid databases to new schema format
-- **CI workflow improvements**: Better handling of E2E tests and environment detection
-- **npm publishing**: Configured GitHub Actions OIDC trusted publishing
-
 ### Removed
 - `VectorRow` type (replaced by `HybridRow`)
 - `findSimilar()` repository method (replaced by `findHybrid()`)
 - Old `calculateScore()` method (replaced by intent-based scoring pipeline)
+
+### Fixed
+- **LanceDB schema migration**: Auto-migrate pre-hybrid databases to new schema format
+- **CI workflow improvements**: Better handling of E2E tests and environment detection
+- **npm publishing**: Configured GitHub Actions OIDC trusted publishing
 
 ## [0.8.0] - 2026-01-06
 
@@ -332,18 +327,22 @@ LanceDB (`@lancedb/lancedb`, `apache-arrow`) ships as a production dependency in
 - Initial MCP server implementation
 - Basic project structure
 
-[Unreleased]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v3.2.0...HEAD
-[3.2.0]: https://github.com/AerionDyseti/vector-memory-mcp/releases/tag/v3.2.0
-[3.1.0]: https://github.com/AerionDyseti/vector-memory-mcp/releases/tag/v3.1.0
-[3.0.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v2.4.0...v3.0.0
-[2.4.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v2.2.3...v2.4.0
-[2.0.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v1.1.0...v2.0.0
-[1.1.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v1.0.2...v1.1.0
-[1.0.2]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v1.0.1...v1.0.2
-[1.0.1]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v1.0.0...v1.0.1
-[1.0.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v0.8.0...v1.0.0
-[0.8.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v0.5.0...v0.8.0
-[0.5.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v0.3.0...v0.4.0
-[0.3.0]: https://github.com/AerionDyseti/vector-memory-mcp/compare/v0.2.0...v0.3.0
-[0.2.0]: https://github.com/AerionDyseti/vector-memory-mcp/releases/tag/v0.2.0
+[Unreleased]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.2.0...HEAD
+[3.2.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.1.0...v3.2.0
+[3.1.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.0.0...v3.1.0
+[3.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.5.0-dev.3...v3.0.0
+[2.2.3]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.2.2...v2.2.3
+[2.2.2]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.2.1...v2.2.2
+[2.2.1]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.2.0...v2.2.1
+[2.2.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.2.0-dev.1...v2.2.0
+[2.1.1]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.1.0...v2.1.1
+[2.1.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.0.0...v2.1.0
+[2.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.0.0-rc.2...v2.0.0
+[1.1.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v1.1.0-dev.6...v1.1.0
+[1.0.2]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v1.0.2-dev.0...v1.0.2
+[1.0.1]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v1.0.1-dev.2...v1.0.1
+[1.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v0.9.0-dev.9...v1.0.0
+[0.8.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v0.4.0...v0.8.0
+[0.4.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/aeriondyseti/vector-memory-mcp/releases/tag/v0.2.0

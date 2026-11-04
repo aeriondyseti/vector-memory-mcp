@@ -6,7 +6,7 @@ date: 2026-11-03
 ---
 # The manual checks were written for 2.0
 
-`docs/reference/manual-checks.md` (formerly `docs/MANUAL_SMOKE_TEST.md`, moved unedited) is the 2.0 checklist. Parts
+`docs/reference/manual-checks.md` (formerly MANUAL_SMOKE_TEST.md in docs/, moved unedited) is the 2.0 checklist. Parts
 no longer match the product: it assumes a repo-local `.vector-memory/` database (3.0 moved everything to one global
 store), tests the plugin as the old `cc-plugins` plugin rather than `plugin/` from the `aeriondyseti-plugins`
 marketplace, has a 1.x LanceDB

@@ -129,7 +129,7 @@ Versions and releases:
   the tests and typecheck, publishes to npm with provenance and creates the GitHub Release from the changelog
   section. Nothing publishes on a branch push.
 - **Stable releases go through plugin-kit**, with `aeriondyseti-plugins` cloned beside this repo, on a
-  `release/X.Y.Z` branch, after the release's notes are under `## [Unreleased]`:
+  `release/<X.Y.Z>` branch, after the release's notes are under `## [Unreleased]`:
 
   ```
   bun scripts/sync-version.ts          # refresh hook-kit in plugin/bun.lock; commit it if it changed
@@ -168,7 +168,7 @@ Process:
 ## Git
 
 - Trunk: `main` (protected: the CI test check must pass). A task's branch is its id and slug (`<NNN.NN_slug>`); the
-  branch is the claim. Releases use `release/X.Y.Z` branches.
+  branch is the claim. Releases use `release/<X.Y.Z>` branches.
 - Container layout: `X:\Development\<repo>\` holds the bare repository, the trunk's worktree `main\` and one
   worktree per task in progress, named like its branch. Never make a worktree inside a checkout
   (`.claude/worktrees/` is gitignored in case a harness does). This repo has not moved into a container yet.
