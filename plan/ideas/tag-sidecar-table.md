@@ -2,7 +2,7 @@
 title: A tags sidecar table
 raised-by: Kevin
 date: 2026-03-03
-# trigger: tag management gets slow on a large store
+trigger: performance requires it (the original design's words)
 ---
 # A tags sidecar table
 

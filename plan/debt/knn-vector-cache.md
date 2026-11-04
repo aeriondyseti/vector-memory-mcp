@@ -3,7 +3,7 @@ title: In-memory vector cache for brute-force KNN
 where: server/core/sqlite-utils.ts
 source: Kevin
 date: 2026-03-23
-# revisit-when: the memory count grows well past 10K records
+revisit-when: the memory count grows (the item says it "becomes more important as memory count grows")
 ---
 # In-memory vector cache for brute-force KNN
 

@@ -2,7 +2,7 @@
 title: Dependency and temporal edge categories in the knowledge graph
 raised-by: Kevin
 date: 2026-03-03
-# trigger: add as needed (the old roadmap deferred them "to future phases as needed")
+trigger: needed by a use (the old roadmap deferred them "to future phases as needed")
 ---
 # Dependency and temporal edge categories in the knowledge graph
 

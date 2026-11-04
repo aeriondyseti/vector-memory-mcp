@@ -2,7 +2,7 @@
 title: Scheduled memory consolidation
 raised-by: Kevin
 date: 2026-03-03
-# trigger: the consolidation core is stable (the original design's condition)
+trigger: the consolidation core is stable (the original design's condition)
 ---
 # Scheduled memory consolidation
 

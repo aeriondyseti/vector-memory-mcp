@@ -28,6 +28,8 @@ reviewed under it. The full picture is in `docs/reference/design.md`.
 | Glossary | The domain terms, and the words not to use | `docs/reference/glossary.md` |
 | Manual checks | Checks only a person can run against the real product (written for 2.0) | `docs/reference/manual-checks.md` |
 | Docs check | Checks ids, statuses, cited paths, the decision index | `tools/docs-check.ts` |
+| Release | Not used yet: releases go through `plugin-kit release` (Rules), which also pins the marketplace entry | `tools/release.ts` |
+| Owner | Accepts proposed records; docs-check names the index section after it | `Kevin` |
 
 One component: the npm package (`server/`) and the plugin (`plugin/`) share one version and one changelog.
 
@@ -64,6 +66,8 @@ model and survives Bun's post-test crash). `bun run test:quick` (plain `bun test
 `bun test tests/<file>.test.ts` runs one file. `claude plugin test plugin` runs the plugin's mod tests with Claude
 Code's own harness (not `bun:test`); CI doesn't run it. Others: `bun run dev` (watch), `bun run test:coverage`,
 `bun run warmup` (download the models), `bun run install:plugin` (the plugin's dependencies, needed for typecheck).
+Most tests need the preload `tests/preload.ts` (it loads the embedding model); shared helpers are in
+`tests/utils/test-helpers.ts`.
 
 Opt-in checks (each run is recorded as an Evidence row in its task):
 
@@ -97,8 +101,7 @@ Code:
   `scope: "project"` restricts to the repo. Project filters go into KNN and FTS candidate selection: never
   post-filter a global top-K.
 - **Waypoints are keyed per project** (`wp:<sha256 of normalized path>`), with deliberately no global `UUID_ZERO`
-  copy: in a shared database it would be last-writer-wins across projects. (Whether per-project waypoints stay is an
-  open question: `plan/debt/per-project-waypoints-still-experimental.md`.)
+  copy: in a shared database it would be last-writer-wins across projects.
 - **Multi-process safety.** `busy_timeout` is set before the WAL switch; the legacy vec0 cleanup runs only behind a
   read-only probe and an exclusive lock; non-idempotent migrations are gated by `PRAGMA user_version` inside
   `BEGIN IMMEDIATE`.
@@ -141,17 +144,20 @@ Versions and releases:
   explicit version, so both move together), cuts `[Unreleased]` into `## [X.Y.Z] - <date>`, commits
   `Release X.Y.Z`, tags `vX.Y.Z`, and pins the `vector-memory` entry's `ref`, `sha` and `version` in the
   marketplace. It never pushes. Then run `bun tools/changelog-links.ts` and commit the new link reference on the
-  release branch (`docs-check` requires one for every tag). Then, with Kevin's word: push the branch, merge its PR
+  release branch (`docs-check` requires one for every tag). The tool compares each version with the tag before it,
+  pre-releases included, and rewrites every link: check that each compare link starts at the previous stable
+  release, and fix any it points at a pre-release. Then, with Kevin's word: push the branch, merge its PR
   with a merge commit, `git push origin vX.Y.Z` (publishes to npm `@latest`), and only then commit and push the
   pinned `marketplace.json` in aeriondyseti-plugins.
 - **The plugin repo goes first.** Push this repo (merge and tag) before committing and pushing the updated
   `marketplace.json`, and never edit marketplace entries by hand: `plugin-kit release` writes them.
-- **Pre-releases are `vX.Y.Z-rc.N`, nothing else** (the old `-dev.N`, `-alpha.N`, `-beta.N` and bare `-rc` styles
-  are retired), cut in order, and go to npm `@next` from any branch; they are never added to the marketplace:
+- **Pre-releases are `vX.Y.Z-rc.N`, nothing else** (the older `-dev.N` and bare `-rc` tags, and the `-alpha.N` npm
+  versions, are retired; `publish.yml`'s comment still gives `-beta.1` as its example), cut in order, and go to npm `@next` from any branch; they are never added to the marketplace:
   `npm version X.Y.Z-rc.N && git push --follow-tags` (the push needs Kevin's word).
 - **`scripts/sync-version.ts` runs as npm's `version` hook:** `npm version` bumps `package.json`, then the hook
   stamps `plugin/.claude-plugin/plugin.json`, refreshes `@aeriondyseti/hook-kit` in `plugin/` and stages both, so
-  they land in the version commit. Before a stable plugin-kit release, run it on its own.
+  they land in the version commit. Before a stable plugin-kit release, run it on its own. It takes an optional
+  explicit version argument; without one it reads `package.json`.
 - `tools/release.ts` is copied in for the shared process but is not this repo's release command yet: it doesn't pin
   the marketplace entry.
 
@@ -173,8 +179,10 @@ Process:
   worktree per task in progress, named like its branch. Never make a worktree inside a checkout
   (`.claude/worktrees/` is gitignored in case a harness does). This repo has not moved into a container yet.
 - Integration: a pull request merged with a merge commit; never squash (a squash would leave the tagged release
-  commit off `main`). One merge into the trunk at a time; the full check runs on the trunk after the merge, before
-  the tag.
+  commit off `main`). One merge into the trunk at a time; CI runs the full check on every PR and on `main` after
+  the merge. Releases differ from the shared process: `plugin-kit release` tags on the `release/<X.Y.Z>` branch
+  before the merge, and the gate is `publish.yml`, which runs the tests and typecheck on exactly the tagged commit
+  and refuses a stable tag that isn't on `main`, so the tag is pushed only after the merge.
 - Commits: a Conventional Commits subject (`feat:`, `fix:`, `docs:`, `chore:` …) and these trailers; the merge
   subject carries the task id and version.
 

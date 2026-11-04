@@ -17,8 +17,7 @@ Claude Code plugin that adds lifecycle hooks and skills on top.
 - Conversation history: indexing Claude Code session logs and searching them beside memories.
 - A knowledge graph of entities and relationships linked to memories.
 - Everything runs locally: embeddings and reranking on the CPU through ONNX Runtime, no API keys, one SQLite file.
-- Not in scope: hosted or shared deployments; the plugin targets Claude Code only (the server speaks plain MCP to
-  any client).
+- Clients: today the plugin targets Claude Code; the server speaks plain MCP to any client.
 
 ## Public API
 

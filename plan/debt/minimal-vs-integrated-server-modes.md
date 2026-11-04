@@ -18,4 +18,4 @@ codebase boundary between core memory and integration features more explicit.
 
 ## Why it waits
 
-Not stated in the old roadmap; nobody has asked for a minimal mode yet.
+Not stated in the old roadmap.

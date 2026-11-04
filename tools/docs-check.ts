@@ -505,20 +505,20 @@ function row(r: DecisionRecord, withStatus: boolean): string {
 const inForce = (r: DecisionRecord) => r.status === "accepted" && r.supersededBy.length === 0;
 const inHistory = (r: DecisionRecord) => r.status !== null && HISTORY_STATUSES.includes(r.status);
 
-/** Who accepts proposed records: the `owner` row of AGENTS.md's Docs table, else "Kevin".
+/** Who accepts proposed records: the `owner` row of AGENTS.md's Docs table, else "the owner".
  *  A repo that may not name a person in tracked files sets `| owner | the operator |`. */
 export function ownerOf(agentsMd: string | null): string {
   // The row's first cell is "owner"; its last non-empty cell is the name (two- or three-column tables).
   const m = agentsMd?.match(/^\|\s*owner\s*\|([^\r\n]*)\|\s*$/im);
   const cells = m ? m[1].split("|").map((c) => c.replace(/`/g, "").trim()).filter(Boolean) : [];
-  return cells.length ? cells[cells.length - 1] : "Kevin";
+  return cells.length ? cells[cells.length - 1] : "the owner";
 }
 
 function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function renderIndex(recs: DecisionRecord[], owner = "Kevin"): string {
+export function renderIndex(recs: DecisionRecord[], owner = "the owner"): string {
   const head = "| Id | Title | Date | Tags |\n| --- | --- | --- | --- |";
   const body = (rs: DecisionRecord[]) => rs.map((r) => row(r, false) + "\n").join("");
   return (
@@ -656,7 +656,7 @@ export function check(rootDir: string, opts: { write?: boolean } = {}): CheckRes
   return { findings: out.list.filter((f) => !f.warning), warnings: out.list.filter((f) => f.warning), written };
 }
 
-function checkDecisions(repo: Repo, recs: DecisionRecord[], out: Findings, owner = "Kevin") {
+function checkDecisions(repo: Repo, recs: DecisionRecord[], out: Findings, owner = "the owner") {
   for (const f of repo.files) {
     if (posix.dirname(f) !== DECISIONS || !f.endsWith(".md")) continue;
     const name = posix.basename(f);
@@ -698,7 +698,7 @@ function checkDecisions(repo: Repo, recs: DecisionRecord[], out: Findings, owner
       if (o === r.id) out.add(r.file, at("supersedes"), "a record cannot supersede itself");
       // an id from no series in the tree (an old pre-conversion id) is history: a warning
       else if (!byId.has(o)) out.warn(r.file, at("supersedes"), `supersedes ${o}, which has no record in docs/decisions/`);
-      // a proposed record leaves the old one in force until Kevin accepts it: no back-pointer yet
+      // a proposed record leaves the old one in force until the owner accepts it: no back-pointer yet
       else if (r.status !== "proposed" && !byId.get(o)!.some((x) => x.supersededBy.includes(r.id)))
         out.add(r.file, at("supersedes"), `supersedes ${o}, but ${o} does not list ${r.id} in superseded-by`);
     }
