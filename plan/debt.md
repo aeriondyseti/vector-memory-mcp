@@ -1,0 +1,196 @@
+# Debt
+
+Problems in what exists, each naming the code it concerns and what would make it worth fixing. An item leaves when
+it is fixed or dropped.
+
+## checkpoint-fails-with-nothing-to-fork
+
+**/clear and /exit checkpoint fails with no explanation when there is nothing to fork**
+
+`saveCheckpoint()` in `plugin/hooks/mods/index.ts` drafts the memories and waypoint with `$.model.fork`, which
+resolves `{ isAnswered: false, reason: "nothing-to-fork" }` until a turn has run to its end in the current process.
+That is the case after a session reload or relocation, after `/clear`, after a resume that starts the conversation
+afresh, and when the last turn was interrupted. The hook only logs `checkpoint not drafted (nothing-to-fork)` and
+asks "The memories could not be saved. Run /clear anyway?", which reads as a broken memory server even though the
+server is healthy and direct `store_memories` calls succeed. Declining gives `/clear cancelled.`, and every retry
+fails the same way until a full turn completes. The existing `$.session.turns() === 0` guard does not catch this,
+because `turns()` counts prompts in the transcript, not whether a fork snapshot exists. Seen 2026-10-23 on Claude
+Code 2.1.309 in a background session reloaded overnight: three consecutive `/clear` attempts (one after `/mcp`, one
+after an interrupted turn) all failed this way.
+
+**Seen again on /exit, 2026-11-03.** From Kevin's bug report of 2026-11-03 (an untracked
+`BUG-exit-checkpoint-nothing-to-fork.md` in the checkout), plugin 3.2.0 on Windows 11: in a long Claude Code
+background job (several hours, hundreds of tool calls, earlier context auto-summarized), which had entered a git
+worktree midway, spawned subagents (not the `fork` type), and whose vector-memory MCP server had failed to connect at
+start and reconnected later, `/exit` → save failed with "nothing to fork"; declining to exit without saving gave
+`vector-memory: /exit cancelled.` Saving by hand (`store_memories`, `set_waypoint`) from the main conversation worked.
+None of those conditions is confirmed as the cause.
+
+Expected: a save that can't be drafted still leaves an easy way out, and the unanswered `reason` reaches the person,
+not only `$.ui.log`. The report's starting points: find when `$.model.fork` returns "nothing to fork"; surface the
+reason; fall back (draft from the current turn, offer memories only, or ask the main agent to call `set_waypoint`);
+add a test in `plugin/hooks/mods/session-exit.test.ts` where `model.fork` returns not answered, covering the
+follow-up question and the cancel path.
+
+**Why it waits.** Recorded, not yet investigated.
+
+Concerns `plugin/hooks/mods/index.ts`. Source: Kevin (branch docs/tech-debt-checkpoint-nothing-to-fork, commit
+6d8053c, not merged), 2026-10-23. Worth fixing when: TODO.
+
+## knn-vector-cache
+
+**In-memory vector cache for brute-force KNN**
+
+`knnSearch()` in `sqlite-utils.ts` does a full `SELECT id, vector FROM table` on every search call. For a personal
+memory system (<10K records, ~15MB) this is acceptable, but a write-through `Map<string, Float32Array>` cache
+invalidated on insert/update/delete would eliminate repeated I/O and allocation. Becomes more important as memory
+count grows.
+
+**Why it waits.** At personal scale the full scan is acceptable.
+
+Concerns `server/core/sqlite-utils.ts`. Source: Kevin, 2026-03-23. Worth fixing when: the memory count grows (the item
+says it "becomes more important as memory count grows").
+
+## lineage-inference-not-built
+
+**Lineage inference was never built, so confirm and reject have nothing to act on**
+
+Part of the knowledge graph's original design (2026-03-03) that was not built, although the old roadmap marked the
+feature done: "when a `decision` or `error` memory is stored, ANN search finds semantically similar recent memories
+and creates candidate `inferred` edges above a configurable threshold." The pieces around it exist (the `inferred`
+provenance, `lineage_confirm`, `lineage_reject`, `lineage_stats`), but `server/core/graph.service.ts` creates only
+`explicit` edges, so the confirm and reject tools are exposed with nothing they can ever act on.
+
+**Why it waits.** Found by the docs migration. Either build the inference or drop the two tools (a MAJOR change to the
+MCP surface).
+
+Concerns `server/core/graph.service.ts`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
+
+## manual-checks-predate-global-store
+
+**The manual checks were written for 2.0**
+
+`docs/manual-checks.md` (formerly MANUAL_SMOKE_TEST.md in docs/, moved unedited) is the 2.0 checklist. Parts
+no longer match the product: it assumes a repo-local `.vector-memory/` database (3.0 moved everything to one global
+store), tests the plugin as the old `cc-plugins` plugin rather than `plugin/` from the `aeriondyseti-plugins`
+marketplace, has a 1.x LanceDB
+migration section written for the 2.0 upgrade, and doesn't cover the 3.x plugin's automatic
+checkpoints (compaction, `/clear`, `/exit`) or file-memory sync, which `claude plugin test plugin` covers only with
+fakes.
+
+**Why it waits.** Rewriting it needs a pass through the real product; nothing runs it automatically.
+
+Concerns `docs/manual-checks.md`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
+
+## migration-service-unused
+
+**server/core/migration.service.ts is imported by nothing**
+
+The old CLAUDE.md listed `migration.service.ts` as "Cross-format database migration", but no file in `server/`,
+`scripts/` or `tests/` imports `MigrationService`. Repo-local imports go through `consolidation.service.ts`, and a
+legacy LanceDB directory is moved aside by `relocateLegacyLanceDir` in `server/core/connection.ts`. It still ships in
+the npm package (`files` includes `server/`).
+
+**Why it waits.** Deleting code is outside the docs migration; check nothing outside the repo imports it from the
+package first.
+
+Concerns `server/core/migration.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 45. Worth
+fixing when: TODO.
+
+## minimal-vs-integrated-server-modes
+
+**Separate "minimal" and "integrated" server modes**
+
+Currently the server is a single configuration that exposes everything — pure MCP tools, HTTP/SSE transport,
+conversation history indexing, waypoints, and hooks designed for the Claude Code plugin (`cc-plugins`). A "minimal"
+mode would be a pure MCP server that any client uses as it pleases (just memory CRUD + search), while "integrated"
+mode enables the full stack (HTTP server, conversation indexing, waypoint system, plugin hook support). This would
+simplify the setup for users who just want semantic memory without the Claude Code integration surface, and make the
+codebase boundary between core memory and integration features more explicit.
+
+(`cc-plugins` was the plugin's earlier home; the plugin now lives in `plugin/` and is listed in the
+`aeriondyseti-plugins` marketplace.)
+
+**Why it waits.** Not stated in the old roadmap.
+
+Concerns `server/index.ts`. Source: Kevin, 2026-03-19. Worth fixing when: TODO.
+
+## per-project-waypoints-still-experimental
+
+**Per-project waypoints are still labelled experimental**
+
+Since 2.2.0 the old roadmap listed this under "Experimental": "`set_waypoint` and `get_waypoint` now use
+deterministic per-project IDs (SHA-256 of project name). Each project gets its own waypoint slot instead of sharing
+a single global slot (`UUID_ZERO`). The legacy no-project path still reads/writes `UUID_ZERO` for backwards
+compatibility. This feature is experimental and may be removed or redesigned."
+
+Since 3.0.0 every project shares one global store, and the repo's rules say waypoints are keyed per project
+(`wp:<sha256 of normalized path>`) with deliberately no global `UUID_ZERO` copy, because a shared slot would be
+last-writer-wins across projects. The plugin's waypoint loading and its automatic checkpoints use waypoints, which in
+the shared store are kept apart only by these per-project keys. So the label and the code disagree: Kevin needs to say whether per-project waypoints are kept (then a decision
+record states it, and the label goes) or still open to removal.
+
+The no-project path still uses `UUID_ZERO`, and `getWaypoint` still falls back to a pre-migration `UUID_ZERO` copy
+when its project matches.
+
+**Why it waits.** It needs Kevin's keep-or-remove call; an agent can't make it.
+
+Concerns `server/core/memory.service.ts`. Source: docs migration 2026-11-03 (the old roadmap's "Experimental"
+section). Worth fixing when: TODO.
+
+## readme-migrate-subcommand-gone
+
+**README's 1.x migration section names a subcommand that no longer exists**
+
+README's "Migrating from 1.x (LanceDB)" tells users to run `vector-memory-mcp migrate`, but `server/index.ts` has no
+`migrate` subcommand any more (only `warmup` and `consolidate`). Today a legacy LanceDB directory at the database
+path is moved aside on startup (`relocateLegacyLanceDir` in `server/core/connection.ts`) and a fresh SQLite database
+is created; repo-local LanceDB stores are imported by `consolidate`, which shells out to `scripts/lancedb-extract.ts`.
+
+**Why it waits.** Found by the docs migration, which doesn't change product docs beyond moved paths.
+
+Concerns `README.md`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
+
+## remove-own-marketplace-leftovers
+
+**Remove the leftover own-marketplace code** (Kevin, 2026-11-03): the plugin is listed only in the
+`aeriondyseti-plugins` marketplace now (this repo's own was retired in 3.1.0), so nothing here should still serve or
+describe a marketplace of its own. Candidates: the root `.claude-plugin/schemas/plugin.schema.json` (check whether
+`plugin/.claude-plugin/plugin.json` still points at it), the README's "Installed from the old `vector-memory-mcp`
+marketplace?" switch note, and the marketplace wording in `scripts/sync-version.ts` and CLAUDE.md's "Plugin &
+Marketplace". Keep the release steps that pin the entry in `aeriondyseti-plugins`. Parked here until the repo moves
+to the new docs workflow.
+
+Since the docs migration, CLAUDE.md's "Plugin & Marketplace" section lives in `AGENTS.md` (the plugin and
+marketplace rules and the folder tree).
+
+**Why it waits.** It was parked until the docs migration, which is now done; nothing else holds it back.
+
+Concerns `.claude-plugin/schemas/plugin.schema.json`. Source: Kevin, 2026-11-03. Worth fixing when: TODO.
+
+## roadmap-feature-numbers-in-comments
+
+**Code comments cite the old roadmap's feature numbers**
+
+About 45 comments in `server/` and `tests/` cite "Feature N" (for example `server/core/memory.ts`: "pin-protection
+per roadmap Feature 9"; `server/core/memory.service.ts` and `server/transports/mcp/handlers.ts` hold most of them;
+`tests/phase2.test.ts` and `tests/phase3.test.ts` too). ROADMAP.md, which defined the numbers, left the tree in the
+docs migration; `git show e2874fb:ROADMAP.md` still resolves them. Each should say the feature in words.
+
+**Why it waits.** A comment-only sweep across many files; the migration left code untouched rather than edit dozens of
+comments overnight.
+
+Concerns `server/core/memory.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 60. Worth
+fixing when: TODO.
+
+## stray-root-file
+
+**A stray tracked file named "&1" at the root**
+
+A file named `&1` is tracked at the repository root. It holds the colored output of a `bunx tsc --noEmit` run: a
+shell redirection typed as `> &1` instead of `2>&1` wrote it. Nothing reads it.
+
+**Why it waits.** The docs migration changes docs and tooling only; deleting it is a one-line commit for any later
+task.
+
+Concerns `&1`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
