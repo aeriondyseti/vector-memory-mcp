@@ -52,7 +52,7 @@ Good queries combine intent with specific terms:
 
 ### Search Intents
 
-Call `mcp__vector-memory__search_memories` with the appropriate intent:
+Call `search_memories` with the appropriate intent:
 
 - **continuity** — resuming work, finding recent context (favors recency)
 - **fact_check** — verifying decisions or specifications (favors relevance)
@@ -131,7 +131,7 @@ When you answer a broad question by pulling several memories together — a summ
 
 ### What to Store
 
-Call `mcp__vector-memory__store_memories` with appropriate metadata type tags:
+Call `store_memories` with appropriate metadata type tags:
 
 | Type | Store | Example |
 |------|-------|---------|
@@ -154,7 +154,7 @@ Call `mcp__vector-memory__store_memories` with appropriate metadata type tags:
 
 ### When to Update
 
-Call `mcp__vector-memory__update_memories` when a memory's content is still conceptually valid but needs correction or refinement:
+Call `update_memories` when a memory's content is still conceptually valid but needs correction or refinement:
 
 - A decision's rationale needs clarification
 - An implementation detail changed (new file path, different approach)
@@ -165,7 +165,7 @@ Updating preserves the memory ID, so any waypoint references to it remain valid.
 
 ### When to Delete
 
-Call `mcp__vector-memory__delete_memories` when a memory is no longer relevant:
+Call `delete_memories` when a memory is no longer relevant:
 
 - A decision was reversed entirely
 - A feature was removed from the codebase
@@ -178,7 +178,7 @@ Deletion is a soft-delete — the memory can be recovered by searching with `inc
 
 ## Memory Usefulness Feedback
 
-Call `mcp__vector-memory__report_memory_usefulness` after retrieving memories to indicate whether they were helpful. This feedback loop is important for search quality:
+Call `report_memory_usefulness` after retrieving memories to indicate whether they were helpful. This feedback loop is important for search quality:
 
 - **Report useful** when a memory directly informed a decision, resolved ambiguity, or saved time
 - **Report not useful** when a memory was irrelevant to the query, outdated, or misleading
@@ -187,15 +187,15 @@ Call `mcp__vector-memory__report_memory_usefulness` after retrieving memories to
 
 ## Tools Reference
 
-All tools use the `mcp__vector-memory__` prefix:
+These are the short names. Your tool list shows each one with a prefix that depends on how the server is installed:
 
 | Tool | Purpose |
 |------|---------|
-| `mcp__vector-memory__search_memories` | Semantic search with intent-based ranking |
-| `mcp__vector-memory__store_memories` | Persist new memories (batch supported) |
-| `mcp__vector-memory__get_memories` | Retrieve specific memories by ID |
-| `mcp__vector-memory__update_memories` | Modify existing memories in place |
-| `mcp__vector-memory__delete_memories` | Soft-delete outdated memories (recoverable) |
-| `mcp__vector-memory__report_memory_usefulness` | Feedback on memory quality |
+| `search_memories` | Semantic search with intent-based ranking |
+| `store_memories` | Persist new memories (batch supported) |
+| `get_memories` | Retrieve specific memories by ID |
+| `update_memories` | Modify existing memories in place |
+| `delete_memories` | Soft-delete outdated memories (recoverable) |
+| `report_memory_usefulness` | Feedback on memory quality |
 
-For session-level snapshots, see the **waypoint-workflow** skill which covers `mcp__vector-memory__set_waypoint` and `mcp__vector-memory__get_waypoint`.
+For session snapshots, the plugin saves and loads waypoints itself. `/waypoint:set` and `/waypoint:get` do it on request.

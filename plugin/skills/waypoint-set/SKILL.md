@@ -23,11 +23,11 @@ Review the session for significant items worth persisting long-term.
 - Ephemeral states (e.g., "currently running tests")
 - Information already stored in previous memories
 
-For each significant item, call `mcp__vector-memory__store_memories` with appropriate metadata tags.
+For each significant item, call `store_memories` with appropriate metadata tags.
 
 ## 2. Set Waypoint
 
-Call `mcp__vector-memory__set_waypoint` with:
+Call `set_waypoint` with:
 
 ```
 branch: [current git branch]

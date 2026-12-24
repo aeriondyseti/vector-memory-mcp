@@ -121,7 +121,7 @@ This repo ships two independent artifacts from one codebase:
 | `plugin/.mcp.json` | Runs MCP server via `bunx @aeriondyseti/vector-memory-mcp@latest` |
 | `plugin/hooks/` | Session lifecycle hooks (start, clear), waypoint checkpoint mods (compaction, /clear, /exit) and file-based memory sync (`mods/file-memory.ts`). Context-usage warnings live in the separate `context-monitor` plugin |
 | `plugin/hooks/scripts/hooks-lib.ts` | Hook utilities (formatting, server discovery) — self-contained copy |
-| `plugin/skills/` | Skills: vector-memory-usage, waypoint-set, waypoint-get, waypoint-workflow |
+| `plugin/skills/` | Skills: vector-memory-usage, waypoint-set, waypoint-get |
 | `scripts/sync-version.ts` | `npm version` hook (pre-releases): stamps the version into plugin.json and refreshes hook-kit; run it alone before a stable `plugin-kit release` |
 
 **Important:** `plugin/` has no imports from `server/`. Shared utilities (ANSI codes, icons, message builders) are duplicated in `plugin/hooks/scripts/hooks-lib.ts` to keep the plugin self-contained. npm packages the hooks need go in `plugin/package.json`, never the root one. Keep `plugin/` free of `bunfig.toml` and of Yarn/pnpm lockfiles: either makes Claude Code skip the dependency install.

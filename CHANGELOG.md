@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Worktrees**: memories are filed under the main repository's root (`$.session.repo().root`), so edits from any worktree replace the same memory; outside a repository, the server's own project. Known limitation: in a session started in a worktree, the server's own project is the worktree path, so `scope: "project"` searches there do not return synced file memories and `scope: "all"` ranks them without the current-project boost.
   - Files without frontmatter `name` or a body are skipped; a failed sync is logged and never affects the tool call. New `fileMemorySync` option (`on` | `off`, default `on`).
 
+### Changed
+- **Skills name tools by their short names** (`search_memories`, not `mcp__vector-memory__search_memories`), because the prefix depends on how the server is installed and was wrong for the plugin.
+
+### Removed
+- **The `waypoint:workflow` skill**: the plugin's own hooks save and load waypoints, so the agent has nothing to manage. `/waypoint:set` and `/waypoint:get` stay.
+
 ## [3.2.0] - 2026-10-15
 
 ### Added

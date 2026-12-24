@@ -16,7 +16,7 @@ git branch --show-current 2>/dev/null
 
 ## 2. Fetch Waypoint
 
-Call `mcp__vector-memory__get_waypoint` to retrieve the latest waypoint snapshot. The project is detected automatically from the working directory — only pass `project` (a canonical absolute path) to load another project's waypoint.
+Call `get_waypoint` to retrieve the latest waypoint snapshot. The project is detected automatically from the working directory — only pass `project` (a canonical absolute path) to load another project's waypoint.
 
 After reading waypoint, check for staleness:
 ```bash
@@ -29,7 +29,7 @@ git log --oneline --since="[waypoint date]" 2>/dev/null
 
 ## 3. Search Memories
 
-Call `mcp__vector-memory__search_memories` with:
+Call `search_memories` with:
 - query: "[project name] architecture decisions patterns"
 - intent: "continuity"
 - reason_for_search: "Loading project context for session resumption"
@@ -38,7 +38,7 @@ Call `mcp__vector-memory__search_memories` with:
 
 ## 4. Load Referenced Memories
 
-If the waypoint includes memory IDs, call `mcp__vector-memory__get_memories` with those IDs to retrieve full context.
+If the waypoint includes memory IDs, call `get_memories` with those IDs to retrieve full context.
 
 ## 5. Present Context
 
