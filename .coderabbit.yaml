@@ -43,7 +43,7 @@ reviews:
       instructions: |
         Classic Claude Code command hooks: standalone Bun processes started per event, reading the
         hook input on stdin. They reach the MCP server over HTTP, discovering it via a per-project
-        lockfile (resolveServerUrl in hooks-lib.ts).
+        lockfile (discoverServer in hooks-lib.ts).
     - path: "plugin/hooks/mods/**/*.ts"
       instructions: |
         Claude Code hooks modules ("mods"), loaded via `modules` in plugin/hooks/hooks.json. They run

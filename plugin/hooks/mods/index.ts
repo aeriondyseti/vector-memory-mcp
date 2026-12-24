@@ -13,7 +13,8 @@
  * place of compacting — memories only, just compact, cancel a `/compact`, or
  * type notes under "Other" that steer that waypoint), `always` saves a
  * waypoint, compacts and appends it, `never` does nothing. Nobody to ask
- * (-p, SDK) or a plugin's compaction: as `always`. `/compact <text>` steers
+ * (-p, SDK, an auto-compaction in a background session nobody has open) or a
+ * plugin's compaction: as `always`. `/compact <text>` steers
  * the draft too.
  *
  * /clear and /exit (and aliases: /new, /reset, /quit) — before the command
@@ -25,7 +26,12 @@
  * latest waypoint as context; this wraps them, per the `loadCheckpoint`
  * option: `ask` puts loading it to the person (and drops it on "Start
  * fresh"), `always` keeps it, `never` drops it. A waypoint the person chose
- * to save at the /clear just run is loaded without asking again.
+ * to save at the /clear just run is loaded without asking again. A new
+ * background session does this at its first prompt, and only while someone
+ * has it open. A new session with nobody there (-p and the SDK too) starts
+ * fresh, whatever the option says; so does a /clear in a background session
+ * nobody has open, unless a waypoint was saved at it. The SDK's /clear loads
+ * it, except under `never`.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After
@@ -54,6 +60,7 @@ import {
   compactionDecision,
   errorMessage,
   findWaypointContext,
+  formatWaypointContext,
   loadQuestion,
   type MemoryDraft,
   memoriesArgs,
@@ -80,6 +87,7 @@ import {
   sha256,
   syncedToast,
 } from "./file-memory.ts";
+import { parseSessionFile, sessionFilePath, type SessionPresence } from "./presence.ts";
 
 /** The server's key in plugin/.mcp.json. */
 const MCP_SERVER_KEY = "vector-memory";
@@ -116,6 +124,8 @@ interface Saved {
   server: string | null;
   /** The waypoint (or, for memories only, the memories) was stored. */
   saved: boolean;
+  // The stored waypoint's summary, to know it by; null when none was stored.
+  summary: string | null;
   /** Memories stored with it. */
   memoryCount: number;
 }
@@ -131,7 +141,7 @@ async function saveCheckpoint(
   { memoriesOnly = false, notes }: { memoriesOnly?: boolean; notes?: string } = {}
 ): Promise<Saved> {
   let server: string | null = null;
-  const failed = () => ({ server, saved: false, memoryCount: 0 });
+  const failed = () => ({ server, saved: false, summary: null, memoryCount: 0 });
   $.ui.status(memoriesOnly ? "Saving memories…" : "Saving waypoint…");
   try {
     server = await connectServer($);
@@ -153,14 +163,14 @@ async function saveCheckpoint(
 
     const ids = await storeMemories($, server, memories ?? [], source);
     const memoryCount = ids === null ? 0 : (memories ?? []).length;
-    if (draft === null) return { server, saved: ids !== null, memoryCount };
+    if (draft === null) return { server, saved: ids !== null, summary: null, memoryCount };
 
     const stored = await $.mcp.call(server, "set_waypoint", waypointArgs(draft, source, notes, ids ?? []));
     if (stored.isError) {
       $.ui.log(`${LABEL}: set_waypoint failed: ${resultText(stored).slice(0, 200)}`);
       return { ...failed(), memoryCount };
     }
-    return { server, saved: true, memoryCount };
+    return { server, saved: true, summary: draft.summary, memoryCount };
   } catch (err) {
     $.ui.log(`${LABEL}: checkpoint failed: ${errorMessage(err)}`);
     return failed();
@@ -169,11 +179,28 @@ async function saveCheckpoint(
   }
 }
 
-/** The waypoint as a message for the conversation, headed by `how` it got there; null when none. */
-async function loadCheckpoint($: EngineInterface, server: string, how: string): Promise<SessionMessage | null> {
+// Null when the project has no waypoint; throws when it can't be read.
+async function fetchWaypoint($: EngineInterface, server: string): Promise<string | null> {
   const loaded = await $.mcp.call(server, "get_waypoint", {});
   const text = resultText(loaded);
-  if (loaded.isError || text === "" || text.startsWith("No stored waypoint")) return null;
+  if (loaded.isError || text === "") throw new Error(`get_waypoint failed: ${text || "empty reply"}`);
+  return text.startsWith("No stored waypoint") ? null : text;
+}
+
+// The waypoint just saved as a message for the conversation, headed by `how` it got
+// there. A project has one waypoint, so another session may have replaced it since:
+// null when the one read back isn't the one with this `summary`.
+async function loadCheckpoint(
+  $: EngineInterface,
+  server: string,
+  summary: string,
+  how: string
+): Promise<SessionMessage | null> {
+  const text = await fetchWaypoint($, server);
+  if (text === null || !text.includes(summary)) {
+    $.ui.log(`${LABEL}: the waypoint read back is not the one just saved`);
+    return null;
+  }
 
   return {
     role: "user",
@@ -259,8 +286,63 @@ let loadCheckpointMode: CheckpointMode = "ask";
 /** A waypoint was saved at the /clear now running: the session it starts loads it unasked. */
 let isSavedAtClear = false;
 
+// A new background session's first prompt is still to come. A reload in between
+// loses this, and the session then starts fresh.
+let isOfferPending = false;
+
+// Opening a session may lag this much behind the prompt it was dispatched with.
+const OPENING_GRACE_MS = 250;
+
+async function readSessionFile($: EngineInterface): Promise<SessionPresence | { kind: "unknown" }> {
+  try {
+    const { CLAUDE_PID } = await $.process.hookEnv();
+    const { transcriptPath } = await $.session.info();
+    const path = CLAUDE_PID === undefined ? null : sessionFilePath(transcriptPath, CLAUDE_PID);
+    return path === null ? { kind: "unknown" } : parseSessionFile(await $.fs.read(path));
+  } catch (err) {
+    $.ui.log(`${LABEL}: session file not read: ${errorMessage(err)}`, { to: "debug" });
+    return { kind: "unknown" };
+  }
+}
+
+// Whether a missing `unwatched` means "watched" and not that an update dropped the
+// field. A session reopened after a stop is watched from its start and can't show
+// that itself, so each Claude Code version seen to write the field is remembered
+// across sessions. By version, because older sessions run on after an update.
+async function confirmWatched($: EngineInterface, isWatched: boolean): Promise<boolean> {
+  try {
+    const { version } = await $.session.version();
+    const key = `writesUnwatched:${version}`;
+    const isKnown = (await $.store.get(key)) === true;
+    if (!isWatched && !isKnown) await $.store.set(key, true);
+    return isWatched && isKnown;
+  } catch (err) {
+    $.ui.log(`${LABEL}: can't tell whether the session is open: ${errorMessage(err)}`, { to: "debug" });
+    return false;
+  }
+}
+
+async function sessionPresence($: EngineInterface): Promise<SessionPresence> {
+  const read = await readSessionFile($);
+  if (read.kind === "interactive") return read;
+  if (read.kind === "background") return { kind: "background", isWatched: await confirmWatched($, read.isWatched) };
+  // Documented as set in each background session; its shells' children inherit it.
+  const isBackground = Boolean(await $.env.get("CLAUDE_JOB_DIR"));
+  return isBackground ? { kind: "background", isWatched: false } : { kind: "interactive" };
+}
+
+// Whether someone can answer a question now. No surface: `-p` or the SDK.
+async function isSomeoneThere($: EngineInterface): Promise<boolean> {
+  if ((await $.session.surfaces()).length === 0) return false;
+  const presence = await sessionPresence($);
+  return presence.kind === "interactive" || presence.isWatched;
+}
+
 /** After the classic SessionStart hooks: keep or drop the waypoint they loaded. */
-const askBeforeLoad: Hook<"classic.SessionStart"> = async ($, e, next) => {
+const chooseWaypointAtStart: Hook<"classic.SessionStart"> = async ($, e, next) => {
+  const presence = await sessionPresence($);
+  const isOfferedLater = e.source === "startup" && presence.kind === "background" && loadCheckpointMode !== "never";
+  isOfferPending = isOfferedLater;
   const started = await next(e);
   const wasSavedAtClear = isSavedAtClear;
   isSavedAtClear = false;
@@ -268,16 +350,50 @@ const askBeforeLoad: Hook<"classic.SessionStart"> = async ($, e, next) => {
   if (e.source !== "startup" && e.source !== "clear") return started;
   const context = started.additionalContext ?? [];
   const at = findWaypointContext(context);
-  if (at < 0 || loadCheckpointMode === "always" || wasSavedAtClear) return started;
+  if (at < 0 || wasSavedAtClear) return started;
 
-  // Nobody to ask (-p, SDK): load it, as before this asked.
-  if (loadCheckpointMode === "ask") {
-    const hasPerson = (await $.session.surfaces()).length > 0;
-    if (!hasPerson || (await askToLoad($, context[at] ?? ""))) return started;
+  const dropped = { ...started, additionalContext: context.filter((_, i) => i !== at) };
+  if (isOfferedLater) return dropped;
+
+  if (loadCheckpointMode !== "never") {
+    if (await isSomeoneThere($)) {
+      if (loadCheckpointMode === "always" || (await askToLoad($, context[at] ?? ""))) return started;
+    } else if (e.source === "clear" && (await $.session.surfaces()).length === 0) {
+      return started; // the SDK's /clear: nobody to ask, and not a new session
+    }
   }
 
   $.ui.toast("Vector Memory: waypoint not loaded — starting fresh");
-  return { ...started, additionalContext: context.filter((_, i) => i !== at) };
+  return dropped;
+};
+
+// Offers a new background session the waypoint at its first prompt, when someone has
+// it open. Not at its start: Claude Code starts spare sessions before one is
+// dispatched, which is also why the waypoint is read afresh here.
+const offerWaypointAtFirstPrompt: Hook<"prompt.submit"> = async ($, e, next) => {
+  if (!isOfferPending || e.isMeta) return next(e);
+  isOfferPending = false;
+
+  if (!(await isSomeoneThere($))) {
+    await $.clock.sleep(OPENING_GRACE_MS);
+    if (!(await isSomeoneThere($))) return next(e);
+  }
+
+  let text: string | null;
+  try {
+    const server = await connectServer($);
+    text = server === null ? null : await fetchWaypoint($, server);
+  } catch (err) {
+    $.ui.log(`${LABEL}: waypoint not read: ${errorMessage(err)}`);
+    $.ui.toast("Vector Memory: waypoint could not be read — starting fresh");
+    return next(e);
+  }
+  // Connecting and reading take a moment, in which the session may have been left.
+  if (text === null || !(await isSomeoneThere($))) return next(e);
+
+  const waypoint = formatWaypointContext(text);
+  if (loadCheckpointMode === "ask" && !(await askToLoad($, waypoint))) return next(e);
+  return next({ ...e, context: [...(e.context ?? []), waypoint] });
 };
 
 /** Around every main-conversation compaction: checkpoint per `compactCheckpointMode`. */
@@ -286,14 +402,14 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
   // compaction that follows it is the one to checkpoint.
   if (e.agentId !== undefined || e.trigger === "precompute") return next(e);
 
-  // The person is asked about their /compact and an auto-compaction while
+  // The person is asked about their /compact, and about an auto-compaction while
   // someone is there; a plugin's compaction, or one with nobody to ask,
   // saves the waypoint and compacts. Only a /compact can be cancelled: an
   // auto-compaction runs when the conversation no longer fits.
   const isInteractive =
     compactCheckpointMode === "ask" &&
     e.trigger !== "plugin" &&
-    (await $.session.surfaces()).length > 0;
+    (e.trigger === "manual" ? (await $.session.surfaces()).length > 0 : await isSomeoneThere($));
   const canCancel = e.trigger === "manual";
 
   const decision: CompactionDecision = isInteractive ? await askBeforeCompaction($, canCancel) : SAVE;
@@ -302,7 +418,7 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
 
   const memoriesOnly = decision.kind === "memories";
   const notes = joinNotes(e.instructions, "notes" in decision ? decision.notes : undefined);
-  const { server, saved, memoryCount } = await saveCheckpoint($, "auto-compaction", { memoriesOnly, notes });
+  const { server, saved, summary, memoryCount } = await saveCheckpoint($, "auto-compaction", { memoriesOnly, notes });
 
   if (!saved && isInteractive && canCancel && !(await proceedWithoutSaving($, decision, "Compact"))) {
     return { skip: "/compact cancelled." };
@@ -311,9 +427,9 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
   // Instead of compacting: the conversation becomes the waypoint alone, as
   // after /clear (the engine's summarizer never runs). Should the waypoint
   // not load back, it compacts after all.
-  if (decision.kind === "instead" && saved && server !== null) {
+  if (decision.kind === "instead" && summary !== null && server !== null) {
     try {
-      const waypoint = await loadCheckpoint($, server, "saved in place of compaction; the conversation before it was cleared");
+      const waypoint = await loadCheckpoint($, server, summary, "saved in place of compaction; the conversation before it was cleared");
       if (waypoint) {
         $.ui.toast(`${savedToast(true, memoryCount)}; conversation cleared to the waypoint`);
         return { messages: [waypoint] };
@@ -331,13 +447,13 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
     }
     return compacted;
   }
-  if (memoriesOnly || server === null) {
+  if (summary === null || server === null) {
     $.ui.toast(savedToast(!memoriesOnly, memoryCount));
     return compacted;
   }
 
   try {
-    const waypoint = await loadCheckpoint($, server, "checkpoint saved automatically before compaction");
+    const waypoint = await loadCheckpoint($, server, summary, "checkpoint saved automatically before compaction");
     if (waypoint) {
       $.ui.toast(`${savedToast(true, memoryCount)} and reloaded across compaction`);
       return { ...compacted, messages: [...compacted.messages, waypoint] };
@@ -515,10 +631,9 @@ export const register: Register = (on, options) => {
 
   // ── Session start and after /clear ────────────────────────────────
   loadCheckpointMode = checkpointMode(options.loadCheckpoint);
-  if (loadCheckpointMode !== "always") {
-    // On failure, the start goes on as the classic hooks left it.
-    on("classic.SessionStart", askBeforeLoad).catch(($, e, next) => next(e));
-  }
+  // On failure, the start goes on as the classic hooks left it.
+  on("classic.SessionStart", chooseWaypointAtStart).catch(($, e, next) => next(e));
+  on("prompt.submit", offerWaypointAtFirstPrompt).catch(($, e, next) => next(e));
 
   // ── /clear and /exit ──────────────────────────────────────────────
   exitCheckpointMode = checkpointMode(options.exitCheckpoint);

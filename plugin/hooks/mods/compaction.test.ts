@@ -3,7 +3,7 @@
  * (bun's own runner is rooted at tests/ and does not pick this up.)
  */
 
-import { describe, expect, test } from "claude-code/testing";
+import { describe, expect, mock, test } from "claude-code/testing";
 import type { On, SessionMessage } from "claude-code";
 import { ANSWER, compactionDecision, parseWaypointDraft } from "./checkpoint.ts";
 
@@ -17,6 +17,9 @@ const DRAFT = {
   key_decisions: ["Chose A because B"],
   next_steps: ["Write tests"],
 };
+
+// The server writes the summary into the waypoint as it is.
+const SAVED_WAYPOINT = `# Waypoint\n\n## Summary\n${DRAFT.summary}`;
 
 const TRANSCRIPT: SessionMessage[] = [
   { role: "user", text: "build the thing", toolUses: [] },
@@ -78,7 +81,7 @@ describe("session.compact", () => {
     on("model.fork", forkReplies(JSON.stringify(DRAFT)));
     on("mcp.call", (_$, e) => {
       calls.push({ tool: e.tool, args: e.args });
-      const text = e.tool === "get_waypoint" ? "# Waypoint\n\nBuilding the thing." : "Waypoint stored";
+      const text = e.tool === "get_waypoint" ? SAVED_WAYPOINT : "Waypoint stored";
       return mcpText(text);
     });
     on("session.compact", () => {
@@ -178,20 +181,34 @@ interface Asking {
   compacted: () => boolean;
 }
 
+const TERMINAL = { kind: "interactive" };
+const UNWATCHED = { kind: "bg", unwatched: true as const };
+
 /**
  * A person at a terminal who answers each question with the next of
  * `answers` (`null` dismisses), a fork drafting DRAFT and MEMORIES unless
  * `fails`, and a server that stores them (and hands no waypoint back when
- * `noWaypoint`).
+ * `noWaypoint`). `sessionFile` is what Claude Code's session file says.
  */
 function asking(
   on: On,
-  { answers = [] as (string | null)[], fails = false, noWaypoint = false } = {}
+  sessionFile: { kind: string; unwatched?: true },
+  {
+    answers = [] as (string | null)[],
+    fails = false,
+    noWaypoint = false,
+    savedWaypoint = SAVED_WAYPOINT,
+  } = {}
 ): Asking {
   const h: Omit<Asking, "compacted"> = { calls: [], prompts: [], asked: [] };
   let compacted = false;
 
   on("session.surfaces", () => ({ value: ["terminal"] as const }));
+  on("process.hookEnv", () => ({ value: { CLAUDE_PID: "42" } }));
+  on("session.info", () => ({ value: { transcriptPath: "/home/u/.claude/projects/-repo/abc.jsonl" } }));
+  on("fs.read", () => ({ value: JSON.stringify(sessionFile) }));
+  mock.store(on);
+  on("session.version", () => ({ value: { version: "2.1.358" } }));
   on("mcp.connect", () => ({ value: { isConnected: true, server: SERVER } }));
   on("model.fork", (_$, e) => {
     h.prompts.push(e.prompt);
@@ -200,7 +217,7 @@ function asking(
   on("mcp.call", (_$, e) => {
     h.calls.push({ tool: e.tool, args: e.args });
     if (e.tool === "store_memories") return mcpText(`Memory stored with ID: ${MEMORY_ID}`);
-    if (e.tool === "get_waypoint") return mcpText(noWaypoint ? "No stored waypoint" : "# Waypoint\n\nBuilding the thing.");
+    if (e.tool === "get_waypoint") return mcpText(noWaypoint ? "No stored waypoint" : savedWaypoint);
     return mcpText("Waypoint stored");
   });
   on("tool.call", { tool: "AskUserQuestion" }, (_$, e) => {
@@ -229,7 +246,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("Waypoint instead: stores memories and the waypoint, then clears the conversation to it", async ($, on) => {
-    const h = asking(on, { answers: [ANSWER.instead] });
+    const h = asking(on, TERMINAL, { answers: [ANSWER.instead] });
 
     const result = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
 
@@ -247,7 +264,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("Waypoint instead on an auto-compaction clears too", async ($, on) => {
-    const h = asking(on, { answers: [ANSWER.instead] });
+    const h = asking(on, TERMINAL, { answers: [ANSWER.instead] });
 
     const result = await $.session.compact({ trigger: "auto", messages: TRANSCRIPT });
 
@@ -256,7 +273,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("Waypoint instead compacts after all when the waypoint does not load back", async ($, on) => {
-    const h = asking(on, { answers: [ANSWER.instead], noWaypoint: true });
+    const h = asking(on, TERMINAL, { answers: [ANSWER.instead], noWaypoint: true });
 
     const result = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
 
@@ -265,7 +282,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("Memories only: stores memories, no waypoint, nothing appended", async ($, on) => {
-    const h = asking(on, { answers: [ANSWER.memories] });
+    const h = asking(on, TERMINAL, { answers: [ANSWER.memories] });
 
     const result = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
 
@@ -275,7 +292,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("Just compact: compacts without drafting", async ($, on) => {
-    const h = asking(on, { answers: [ANSWER.compact] });
+    const h = asking(on, TERMINAL, { answers: [ANSWER.compact] });
 
     const result = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
 
@@ -284,7 +301,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("Cancel or Esc: a /compact does not run", async ($, on) => {
-    const h = asking(on, { answers: [ANSWER.cancel, null] });
+    const h = asking(on, TERMINAL, { answers: [ANSWER.cancel, null] });
 
     const cancelled = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
     const dismissed = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
@@ -296,7 +313,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("auto-compaction: no Cancel, and Esc saves the waypoint and compacts", async ($, on) => {
-    const h = asking(on, { answers: [null] });
+    const h = asking(on, TERMINAL, { answers: [null] });
 
     const result = await $.session.compact({ trigger: "auto", messages: TRANSCRIPT });
 
@@ -306,8 +323,36 @@ describe("session.compact (ask)", () => {
     expect(result.messages?.length).toBe(2);
   });
 
+  test("auto-compaction in a background session nobody has open: saves and compacts unasked", async ($, on) => {
+    const h = asking(on, UNWATCHED);
+
+    await $.session.compact({ trigger: "auto", messages: TRANSCRIPT });
+
+    expect(h.asked).toEqual([]);
+    expect(h.calls.map((c) => c.tool)).toEqual(["store_memories", "set_waypoint", "get_waypoint"]);
+    expect(h.compacted()).toBe(true);
+  });
+
+  test("another session's waypoint, saved in the meantime, isn't added after compacting", async ($, on) => {
+    const h = asking(on, UNWATCHED, { savedWaypoint: "# Waypoint\n\n## Summary\nAnother session's work." });
+
+    const result = await $.session.compact({ trigger: "auto", messages: TRANSCRIPT });
+
+    expect(h.compacted()).toBe(true);
+    expect(result.messages?.length).toBe(1);
+  });
+
+  test("/compact asks whatever the session file says: someone typed it", async ($, on) => {
+    const h = asking(on, UNWATCHED, { answers: [ANSWER.cancel] });
+
+    await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
+
+    expect(h.asked.length).toBe(1);
+    expect(h.compacted()).toBe(false);
+  });
+
   test("notes typed under Other: a waypoint instead, steered by them and /compact's", async ($, on) => {
-    const h = asking(on, { answers: ["the migration plan"] });
+    const h = asking(on, TERMINAL, { answers: ["the migration plan"] });
 
     await $.session.compact({ trigger: "manual", instructions: "keep the API notes", messages: TRANSCRIPT });
 
@@ -320,7 +365,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("a failed save on /compact asks whether to compact anyway", async ($, on) => {
-    const h = asking(on, { answers: [ANSWER.instead, ANSWER.cancel], fails: true });
+    const h = asking(on, TERMINAL, { answers: [ANSWER.instead, ANSWER.cancel], fails: true });
 
     const result = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
 
@@ -330,7 +375,7 @@ describe("session.compact (ask)", () => {
   });
 
   test("a plugin's compaction saves without asking", async ($, on) => {
-    const h = asking(on);
+    const h = asking(on, TERMINAL);
 
     await $.session.compact({ trigger: "plugin", messages: TRANSCRIPT });
 
@@ -341,7 +386,7 @@ describe("session.compact (ask)", () => {
 
 describe("session.compact (other modes)", () => {
   test("always: saves without asking", { options: { compactCheckpoint: "always" } }, async ($, on) => {
-    const h = asking(on);
+    const h = asking(on, TERMINAL);
 
     await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
 
@@ -350,7 +395,7 @@ describe("session.compact (other modes)", () => {
   });
 
   test("never: leaves compaction alone", { options: { compactCheckpoint: "never" } }, async ($, on) => {
-    const h = asking(on);
+    const h = asking(on, TERMINAL);
 
     const result = await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
 

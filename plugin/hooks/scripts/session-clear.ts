@@ -13,7 +13,7 @@ interface HookInput {
   session_id: string;
 }
 
-runHook("session-clear", async () => {
+await runHook("session-clear", async () => {
   const input: HookInput = await Bun.stdin.json();
   if (!input.session_id) return;
 

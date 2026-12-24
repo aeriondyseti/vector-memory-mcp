@@ -204,14 +204,19 @@ export async function withHookTimeout(
         },
       ]),
     });
+    // The work still running would print a second JSON object, and Claude Code
+    // can't read two.
+    process.exit(0);
   }
 }
 
 /**
  * Wrap a hook's main() in a .catch() that logs and emits a user-visible error.
+ * Await it at the top level: a pending Bun.stdin read doesn't keep Bun running
+ * on its own, so without the await the hook can exit silently before it starts.
  */
-export function runHook(label: string, fn: () => Promise<void>): void {
-  fn().catch((err) => {
+export function runHook(label: string, fn: () => Promise<void>): Promise<void> {
+  return fn().catch((err) => {
     debug(label, `Fatal: ${err?.message ?? err}`);
     emitHookOutput({
       systemMessage: buildSystemMessage("Vector Memory", [
@@ -229,7 +234,7 @@ export function runHook(label: string, fn: () => Promise<void>): void {
 
 /**
  * Retry schedule for server discovery (ms).
- * Total worst-case wait: 500 + 1000 + 2000 + 3000 = 6.5s, well within the 15s hook timeout.
+ * 6.5s in all, or 16.5s when an address never answers its health checks: within the hooks' 45s.
  */
 const RETRY_DELAYS = [500, 1000, 2000, 3000];
 
@@ -296,33 +301,6 @@ function tryReadLockfile(): string | null {
   );
 }
 
-/**
- * Discover the server URL by reading this project's lockfile.
- * Priority: env var > global lock > legacy per-repo lock (PID-checked).
- *
- * Never falls back to a default port — that risks connecting to a
- * different project's server. If the lockfile isn't available after
- * retries (server still booting), returns null.
- */
-export async function resolveServerUrl(): Promise<string | null> {
-  if (process.env.VECTOR_MEMORY_URL) return process.env.VECTOR_MEMORY_URL;
-
-  // First attempt (no delay)
-  const immediate = tryReadLockfile();
-  if (immediate) return immediate;
-
-  // Progressive retries — the MCP server may still be booting
-  for (const delay of RETRY_DELAYS) {
-    debug("server-discovery", `Lockfile not found, retrying in ${delay}ms...`);
-    await sleep(delay);
-    const url = tryReadLockfile();
-    if (url) return url;
-  }
-
-  debug("server-discovery", "Server lockfile not found after retries — skipping");
-  return null;
-}
-
 // ── HTTP helpers ────────────────────────────────────────────────────
 
 export type FetchResult<T> =
@@ -360,6 +338,38 @@ interface HealthResponse {
     historyEnabled: boolean;
     embeddingReady: boolean;
   };
+}
+
+type ServerDiscovery =
+  | { kind: "ready"; url: string; health: HealthResponse }
+  | { kind: "unreachable" }
+  | { kind: "not-started" };
+
+// Short for a lockfile's address, which is tried again; a fixed one is tried once.
+const LOCKFILE_HEALTH_TIMEOUT = 2000;
+const FIXED_HEALTH_TIMEOUT = 5000;
+
+// Finds the server that answers for this project: VECTOR_MEMORY_URL, or the one its
+// lockfile names. A lockfile an earlier server left can name a dead address until the
+// new server writes its own, so it is read and tried again while that may be booting.
+// Never falls back to a default port: that could be a different project's server.
+async function discoverServer(): Promise<ServerDiscovery> {
+  const fixedUrl = process.env.VECTOR_MEMORY_URL;
+  let hasAddress = false;
+
+  for (const delay of fixedUrl ? [0] : [0, ...RETRY_DELAYS]) {
+    await sleep(delay);
+    const url = fixedUrl || tryReadLockfile();
+    if (!url) continue;
+
+    hasAddress = true;
+    const health = await fetchJson<HealthResponse>(url, "/health", {
+      timeout: fixedUrl ? FIXED_HEALTH_TIMEOUT : LOCKFILE_HEALTH_TIMEOUT,
+    });
+    if (health.ok) return { kind: "ready", url, health: health.data };
+    debug("server-discovery", `${url} doesn't answer: ${health.error}`);
+  }
+  return hasAddress ? { kind: "unreachable" } : { kind: "not-started" };
 }
 
 interface WarmupResponse {
@@ -408,42 +418,28 @@ export async function indexAndLoadWaypoint(label: string): Promise<void> {
   const userLines: MessageLine[] = [];
   const warnings: string[] = [];
 
-  // Step 0: Discover server URL (with retries for slow boot)
-  const serverUrl = await resolveServerUrl();
-  if (!serverUrl) {
-    debug(label, "No server discovered — prompting manual waypoint load");
+  // Step 0: Discover the server (with retries for slow boot)
+  const server = await discoverServer();
+  if (server.kind !== "ready") {
+    debug(label, `No server: ${server.kind}`);
+    const problem = server.kind === "unreachable" ? "Server unreachable" : "Server not ready";
     emitHookOutput({
       systemMessage: buildSystemMessage("Vector Memory", [
         {
           icon: icon.warning,
           iconColor: ansi.yellow,
-          text: `Server not ready — run ${ansi.bold}/vector-memory:waypoint-get${ansi.reset} to load your waypoint manually`,
+          text: `${problem} — run ${ansi.bold}/vector-memory:waypoint-get${ansi.reset} to load your waypoint manually`,
         },
       ]),
     });
     return;
   }
-
-  // Step 1: Health check (must complete before parallel work)
-  const health = await fetchJson<HealthResponse>(serverUrl, "/health");
-  if (!health.ok) {
-    debug(label, `Server unreachable: ${health.error}`);
-    emitHookOutput({
-      systemMessage: buildSystemMessage("Vector Memory", [
-        {
-          icon: icon.warning,
-          iconColor: ansi.yellow,
-          text: `Server unreachable — run ${ansi.bold}/vector-memory:waypoint-get${ansi.reset} to load your waypoint manually`,
-        },
-      ]),
-    });
-    return;
-  }
+  const { url: serverUrl, health } = server;
 
   debug(label, "Server healthy");
 
   // Step 2: Warm up ONNX model if cold (must complete before indexing)
-  if (!health.data.config.embeddingReady) {
+  if (!health.config.embeddingReady) {
     debug(label, "Embedding model cold — warming up");
     const warmup = await fetchJson<WarmupResponse>(serverUrl, "/warmup", {
       method: "POST",
@@ -464,7 +460,7 @@ export async function indexAndLoadWaypoint(label: string): Promise<void> {
   }
 
   // Step 3: Index conversations + load waypoint in parallel
-  const indexPromise = health.data.config.historyEnabled
+  const indexPromise = health.config.historyEnabled
     ? fetchJson<IndexResponse>(serverUrl, "/index-conversations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -525,7 +521,7 @@ export async function indexAndLoadWaypoint(label: string): Promise<void> {
   userLines.push({
     icon: icon.check,
     iconColor: ansi.green,
-    text: `Waypoint loaded ${ansi.dim}(${age})${ansi.reset}`,
+    text: `Waypoint found ${ansi.dim}(${age})${ansi.reset}`,
   });
 
   const detailParts: string[] = [];

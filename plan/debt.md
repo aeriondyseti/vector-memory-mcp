@@ -14,9 +14,9 @@ too many memory searches than too few.
 The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
 
 - **Shown at session start.** Built-in: `MEMORY.md`, an index with one line per memory, up to 200 lines or 25 KB.
-  Vector memory: meant to be the latest waypoint with the memories it names, but see `session-start-hook-matcher`; no
-  index of the rest. The old roadmap meant this hook to show the pinned-memory menu; the `get_session_context` tool
-  was built for that, but no hook calls it (nor `proactive_context`, meant for a prompt hook too).
+  Vector memory: the latest waypoint with the memories it names; no index of the rest. The old roadmap meant the
+  session-start hook to show the pinned-memory menu; the `get_session_context` tool was built for that, but no hook
+  calls it (nor `proactive_context`, meant for a prompt hook too).
 - **Finding a memory.** Built-in: the model sees its title in the index. Vector memory: the model has to think of
   searching.
 - **Reading a memory.** Built-in: file tools the model always has. Vector memory: an MCP tool, which can be deferred,
@@ -119,8 +119,8 @@ exist. The server finds no files there and reports no error, so nothing shows. F
 
 **Why it waits.** Found by the review of a docs-only change.
 
-Concerns `plugin/hooks/scripts/hooks-lib.ts`. Source: layout review 2026-12-23. Worth fixing when: together with
-`session-start-hook-matcher` (suggested).
+Concerns `plugin/hooks/scripts/hooks-lib.ts`. Source: layout review 2026-12-23. Worth fixing when: now that the
+session-start hook runs in a new session (suggested).
 
 ## knn-vector-cache
 
@@ -276,22 +276,21 @@ comments overnight.
 Concerns `server/core/memory.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 60. Worth
 fixing when: TODO.
 
-## session-start-hook-matcher
+## session-start-waits-for-indexing
 
-**The plugin's session-start hook may never run in a new session**
+**A new session waits for conversation indexing before its first prompt**
 
-`plugin/hooks/hooks.json` registers `session-start.ts` with the matcher `start`. Claude Code's hooks docs name the
-SessionStart sources `startup`, `resume`, `clear`, `compact` and `fork`, and compare a matcher made only of letters as
-an exact string, so `start` matches none of them. The mod in `plugin/hooks/mods/index.ts` tests for `startup`, but it
-only wraps what this hook loads. If so, a new session gets no waypoint and no conversation indexing; `/clear` does
-load the waypoint.
+Claude Code holds the first prompt until the session-start hook ends. The hook waits for the model to warm up (up to
+30 s), then for indexing (up to 30 s) and the waypoint together, although the waypoint doesn't need the indexing; at
+45 s it gives up and loads nothing. With no server it waits 6.5 s. On Windows starts took 1 to 6 s, because the hook
+indexes nothing there (`hook-indexing-path-on-windows`).
 
-**Why it waits.** Found by the review of a docs-only change. It rests on the docs and on local transcripts without a
-new-session record from this hook; check it in a real session first. The likely fix is the matcher `startup`; on
-Windows, indexing also needs `hook-indexing-path-on-windows`.
+**Why it waits.** No slow start has been seen, and moving the indexing out of the hook is a change of its own. Raised by
+the review of `session-start-hook-matcher`.
 
-Concerns `plugin/hooks/hooks.json`. Source: layout review 2026-12-23. Worth fixing when: now, if a real session
-confirms it (suggested).
+Concerns `indexAndLoadWaypoint()` in `plugin/hooks/scripts/hooks-lib.ts`. Source: review
+2026-12-24. Worth fixing when: before `hook-indexing-path-on-windows` is fixed, which would bring the wait to Windows
+(suggested).
 
 ## smoke-test-out-of-date
 
