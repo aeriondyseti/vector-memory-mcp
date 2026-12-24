@@ -66,7 +66,7 @@ Summarize what was stored:
 
 ## Guidelines
 
-- **Be thorough but concise** - capture context that would take time to reconstruct
+- **Record what would take time to work out again**
 - **Include file paths** - makes resumption faster
 - **Explain decisions** - future-you won't remember why
 - **Link memories** - use memory_ids to connect related context
