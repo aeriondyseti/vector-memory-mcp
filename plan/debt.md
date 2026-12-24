@@ -276,23 +276,6 @@ comments overnight.
 Concerns `server/core/memory.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 60. Worth
 fixing when: TODO.
 
-## session-start-hook-matcher
-
-**The plugin's session-start hook may never run in a new session**
-
-`plugin/hooks/hooks.json` registers `session-start.ts` with the matcher `start`. Claude Code's hooks docs name the
-SessionStart sources `startup`, `resume`, `clear`, `compact` and `fork`, and compare a matcher made only of letters as
-an exact string, so `start` matches none of them. The mod in `plugin/hooks/mods/index.ts` tests for `startup`, but it
-only wraps what this hook loads. If so, a new session gets no waypoint and no conversation indexing; `/clear` does
-load the waypoint.
-
-**Why it waits.** Found by the review of a docs-only change. It rests on the docs and on local transcripts without a
-new-session record from this hook; check it in a real session first. The likely fix is the matcher `startup`; on
-Windows, indexing also needs `hook-indexing-path-on-windows`.
-
-Concerns `plugin/hooks/hooks.json`. Source: layout review 2026-12-23. Worth fixing when: now, if a real session
-confirms it (suggested).
-
 ## smoke-test-out-of-date
 
 **`bun run smoke` fails, then hangs**
