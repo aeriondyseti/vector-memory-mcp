@@ -2,7 +2,7 @@
  * Run with: claude plugin test plugin
  */
 
-import { describe, expect, test } from "claude-code/testing";
+import { describe, expect, mock, test } from "claude-code/testing";
 import type { On } from "claude-code";
 import { ANSWER, findWaypointContext, loadQuestion } from "./checkpoint.ts";
 
@@ -21,7 +21,7 @@ interface Harness {
 
 /**
  * Stand in for the engine: classic SessionStart hooks that load `context`, a
- * session drawn on `surfaces`, and a person who answers each question with the
+ * session drawn on `surfaces` with the variables `env`, and a person who answers each question with the
  * next of `answers` (`null` dismisses). Also answers what a /clear needs.
  */
 function harness(
@@ -30,11 +30,13 @@ function harness(
     context = [OTHER_CONTEXT, WAYPOINT],
     surfaces = ["terminal"] as const as readonly "terminal"[],
     answers = [] as (string | null)[],
+    env = {} as Record<string, string>,
   } = {}
 ): Harness {
   const asked: string[] = [];
 
   on("classic.SessionStart", () => ({ additionalContext: context }));
+  mock.env(on, env);
   on("session.surfaces", () => ({ value: surfaces }));
   on("tool.call", { tool: "AskUserQuestion" }, (_$, e) => {
     const question = e.questions[0]?.question ?? "";
@@ -128,6 +130,27 @@ describe("loading at session start (ask)", () => {
 
     expect(h.asked).toEqual([]);
     expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
+  });
+
+  test("loads without asking in a new background session", async ($, on) => {
+    const h = harness(on, { env: { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" } });
+
+    const started = await $.classic.SessionStart({ source: "startup" });
+
+    expect(h.asked).toEqual([]);
+    expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
+  });
+
+  test("asks after a /clear in a background session (someone typed it)", async ($, on) => {
+    const h = harness(on, {
+      env: { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" },
+      answers: [ANSWER.fresh],
+    });
+
+    const started = await $.classic.SessionStart({ source: "clear" });
+
+    expect(h.asked.length).toBe(1);
+    expect(started.additionalContext).toEqual([OTHER_CONTEXT]);
   });
 
   test("does not ask again for a waypoint just saved at /clear", async ($, on) => {

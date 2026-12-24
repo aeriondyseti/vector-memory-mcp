@@ -209,9 +209,11 @@ export async function withHookTimeout(
 
 /**
  * Wrap a hook's main() in a .catch() that logs and emits a user-visible error.
+ * Await it at the top level: a pending Bun.stdin read doesn't keep Bun running
+ * on its own, so without the await the hook can exit silently before it starts.
  */
-export function runHook(label: string, fn: () => Promise<void>): void {
-  fn().catch((err) => {
+export function runHook(label: string, fn: () => Promise<void>): Promise<void> {
+  return fn().catch((err) => {
     debug(label, `Fatal: ${err?.message ?? err}`);
     emitHookOutput({
       systemMessage: buildSystemMessage("Vector Memory", [

@@ -259,6 +259,16 @@ let loadCheckpointMode: CheckpointMode = "ask";
 /** A waypoint was saved at the /clear now running: the session it starts loads it unasked. */
 let isSavedAtClear = false;
 
+/**
+ * Whether someone can answer a question as the session starts. A background
+ * session draws a terminal nobody may be looking at, so a question would stop it
+ * before its first prompt; a /clear there was typed by someone.
+ */
+async function hasPersonAtStart($: EngineInterface, source: "startup" | "clear"): Promise<boolean> {
+  if (source === "startup" && (await $.env.get("CLAUDE_JOB_DIR"))) return false;
+  return (await $.session.surfaces()).length > 0;
+}
+
 /** After the classic SessionStart hooks: keep or drop the waypoint they loaded. */
 const askBeforeLoad: Hook<"classic.SessionStart"> = async ($, e, next) => {
   const started = await next(e);
@@ -270,9 +280,9 @@ const askBeforeLoad: Hook<"classic.SessionStart"> = async ($, e, next) => {
   const at = findWaypointContext(context);
   if (at < 0 || loadCheckpointMode === "always" || wasSavedAtClear) return started;
 
-  // Nobody to ask (-p, SDK): load it, as before this asked.
+  // Nobody to ask (-p, SDK, a new background session): load it.
   if (loadCheckpointMode === "ask") {
-    const hasPerson = (await $.session.surfaces()).length > 0;
+    const hasPerson = await hasPersonAtStart($, e.source);
     if (!hasPerson || (await askToLoad($, context[at] ?? ""))) return started;
   }
 
