@@ -57,23 +57,57 @@ because `turns()` counts prompts in the transcript, not whether a fork snapshot 
 Code 2.1.309 in a background session reloaded overnight: three consecutive `/clear` attempts (one after `/mcp`, one
 after an interrupted turn) all failed this way.
 
-**Seen again on /exit, 2026-11-03.** From Kevin's bug report of 2026-11-03, plugin 3.2.0 on Windows 11: in a long
-Claude Code background job (several hours, hundreds of tool calls, earlier context auto-summarized), which had entered
-a git worktree midway, spawned subagents (not the `fork` type), and whose vector-memory MCP server had failed to
-connect at start and reconnected later, `/exit` → save failed with "nothing to fork"; declining to exit without saving
-gave `vector-memory: /exit cancelled.` Saving by hand (`store_memories`, `set_waypoint`) from the main conversation
-worked. None of those conditions is confirmed as the cause.
+**Seen again on /exit, 2026-11-03.** Kevin's bug report, with plugin 3.2.0 (installed from `aeriondyseti-plugins`) in
+Claude Code on Windows 11:
 
-Expected: a save that can't be drafted still leaves an easy way out, and the unanswered `reason` reaches the person,
-not only `$.ui.log`. The report's starting points: find when `$.model.fork` returns "nothing to fork"; surface the
-reason; fall back (draft from the current turn, offer memories only, or ask the main agent to call `set_waypoint`);
-add a test in `plugin/hooks/mods/session-exit.test.ts` where `model.fork` returns not answered, covering the
-follow-up question and the cancel path.
+1. Kevin ran `/exit` in a long session.
+2. The exit hook asked whether to save a waypoint, and Kevin chose to save.
+3. The save failed with a "nothing to fork" error. Kevin saw the text in the UI; the exact message wasn't captured.
+4. The hook asked whether to exit without saving, Kevin declined, and the result was `vector-memory: /exit cancelled.`
+
+So the session couldn't save a checkpoint on exit at all. Calling `store_memories` and `set_waypoint` by hand from the
+main conversation worked, so the MCP server itself was fine.
+
+Where it fails, as a pointer and not a diagnosis, in `plugin/hooks/mods/index.ts`:
+
+- `checkpointBeforeExit` calls `saveCheckpoint`, which calls `$.model.fork({ prompt })`.
+- The reply came back with `isAnswered` false, so the hook logged `checkpoint not drafted (<reason>)` and returned
+  `saved: false`. The reason was presumably "nothing to fork".
+- In an interactive session, `saved: false` makes `proceedWithoutSaving` ask the person. Declining returns
+  `/exit cancelled.`
+
+The session's conditions, for reproducing it. Any of them could matter; none is confirmed as the cause:
+
+- It ran as a Claude Code background job (`CLAUDE_JOB_DIR` set). It was several hours and hundreds of tool calls long,
+  and the harness had summarized earlier context automatically.
+- Midway it entered a git worktree with `EnterWorktree`, so its working directory changed from a folder that isn't a
+  git repo to a worktree inside another repo's `.claude/worktrees/`.
+- It ran background shell tasks and spawned subagents with the Agent tool, including one on the `fable` model and a
+  web-fetch one. It didn't use the `fork` subagent type.
+- The vector-memory MCP server had failed to connect at session start ("Connection closed") and reconnected later.
+- `/exit` was the next command after an ordinary assistant turn.
+
+Expected:
+
+- Choosing to save on `/exit` drafts and stores the waypoint and memories.
+- If drafting can't happen, the person can still exit easily. A failed checkpoint shouldn't leave "cancelled" as the
+  only path except saying yes to exiting without saving.
+
+The report's starting points:
+
+1. Find out when `$.model.fork` returns "nothing to fork" or another unanswered reply. Check the mod API's contract for
+   `model.fork`, and how it behaves in background jobs, after context is summarized, after a worktree switch, and right
+   after a slash command.
+2. Make sure the unanswered `reason` reaches the person, not only `$.ui.log`, so that failures can be diagnosed.
+3. Consider a fallback for when forking isn't possible: draft the checkpoint from the current turn's context, offer to
+   save memories only, or ask the main agent to call `set_waypoint` directly.
+4. Add a test in `plugin/hooks/mods/session-exit.test.ts` where `model.fork` returns not answered, covering the
+   follow-up question and the cancel path.
 
 **Why it waits.** Recorded, not yet investigated.
 
 Concerns `plugin/hooks/mods/index.ts`. Source: Kevin (branch docs/tech-debt-checkpoint-nothing-to-fork, commit
-6d8053c, not merged), 2026-10-23. Worth fixing when: TODO.
+6d8053c, not merged), 2026-10-23, and Kevin's bug report, 2026-11-03. Worth fixing when: TODO.
 
 ## hook-indexing-path-on-windows
 
