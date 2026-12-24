@@ -4,7 +4,7 @@
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "start",
+        "matcher": "startup",
         "hooks": [
           {
             "type": "command",

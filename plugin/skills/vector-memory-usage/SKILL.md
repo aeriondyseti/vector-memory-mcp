@@ -210,4 +210,4 @@ These are the short names. Your tool list shows each one with a prefix that depe
 | `delete_memories` | Soft-delete outdated memories (recoverable) |
 | `report_memory_usefulness` | Feedback on memory quality |
 
-For session snapshots, the plugin saves and loads waypoints itself. `/waypoint:set` and `/waypoint:get` do it on request.
+For session snapshots, the plugin itself offers to save and load waypoints. `/waypoint:set` and `/waypoint:get` do it on request.
