@@ -79,10 +79,10 @@ through ONNX Runtime and `@huggingface/tokenizers`.
 
 **The plugin** (`plugin/`) is self-contained: Claude Code copies only this folder. `plugin/.mcp.json` runs the server
 with `bunx @aeriondyseti/vector-memory-mcp@latest`; `plugin/hooks/scripts/` are classic command hooks (session start
-and `/clear`) that reach the server over HTTP through a per-project lockfile; `plugin/hooks/mods/` is a Claude Code
-hooks module (automatic waypoint checkpoints at compaction, `/clear` and `/exit`, and file-based memory sync);
-`plugin/skills/` holds the waypoint and memory-usage skills. It is listed in the `aeriondyseti-plugins` marketplace as
-a `git-subdir` source pinned to a release tag.
+and `/clear`) that reach the server over HTTP through a per-project lockfile, or `VECTOR_MEMORY_URL` when it is set;
+`plugin/hooks/mods/` is a Claude Code hooks module (automatic waypoint checkpoints at compaction, `/clear` and
+`/exit`, and file-based memory sync); `plugin/skills/` holds the waypoint and memory-usage skills. It is listed in the
+`aeriondyseti-plugins` marketplace as a `git-subdir` source pinned to a release tag.
 
 ### Knowledge graph
 
@@ -95,9 +95,10 @@ All edges live in one table, `graph_edges`, with a namespace on each end (`sourc
 - **Type registry, hard enforcement:** an entity or edge type must be registered before use; storing one with an
   unknown type fails with a hint to call `create_entity_type` / `create_edge_type`. Edge types can constrain their
   source and target entity types. System types (`system: true`, such as the lineage types `caused` and
-  `informed_by`) are read-only.
+  `informed_by`) can't be deleted; updating them isn't blocked today.
 - **Provenance** on entities and edges: `source_type` (user, agent, inferred, file, web, conversation history),
-  `source_ref`, and `credibility` (0–1).
+  `source_ref`, and `credibility` (0–1). The columns exist, but the server always writes `agent`, no reference and
+  0.8: no tool sets them or filters on them.
 - **Edge provenance:** `inferred`, `confirmed` or `explicit`; `lineage_confirm` promotes an inferred lineage edge and
   `lineage_reject` deletes one. The server itself creates only explicit edges today: the original design's automatic
   inference of lineage edges was not built.
@@ -116,7 +117,8 @@ Through 3.2.0 and `[Unreleased]` in `CHANGELOG.md` (the changelog is the full re
 - Continuity: waypoints, handoffs, episodes, the session-context menu.
 - Conversation history indexing and search.
 - The knowledge graph.
-- The plugin: waypoint loading at session start and after `/clear`, automatic checkpoints (waypoint or memories
+- The plugin: waypoint loading after `/clear` (and meant for a new session, but that hook's matcher, `start`, isn't a
+  source Claude Code sends), automatic checkpoints (waypoint or memories
   only) before compaction, `/clear` and `/exit`, and file-based memory sync.
 
 ## Glossary

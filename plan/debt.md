@@ -14,7 +14,8 @@ too many memory searches than too few.
 The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
 
 - **Shown at session start.** Built-in: `MEMORY.md`, an index with one line per memory, up to 200 lines or 25 KB.
-  Vector memory: the latest waypoint with the memories it names, and no index of the rest.
+  Vector memory: meant to be the latest waypoint with the memories it names, but see `session-start-hook-matcher`; no
+  index of the rest.
 - **Finding a memory.** Built-in: the model sees its title in the index. Vector memory: the model has to think of
   searching.
 - **Reading a memory.** Built-in: file tools the model always has. Vector memory: an MCP tool, which can be deferred,
@@ -55,13 +56,12 @@ because `turns()` counts prompts in the transcript, not whether a fork snapshot 
 Code 2.1.309 in a background session reloaded overnight: three consecutive `/clear` attempts (one after `/mcp`, one
 after an interrupted turn) all failed this way.
 
-**Seen again on /exit, 2026-11-03.** From Kevin's bug report of 2026-11-03 (an untracked
-`BUG-exit-checkpoint-nothing-to-fork.md` in the checkout), plugin 3.2.0 on Windows 11: in a long Claude Code
-background job (several hours, hundreds of tool calls, earlier context auto-summarized), which had entered a git
-worktree midway, spawned subagents (not the `fork` type), and whose vector-memory MCP server had failed to connect at
-start and reconnected later, `/exit` → save failed with "nothing to fork"; declining to exit without saving gave
-`vector-memory: /exit cancelled.` Saving by hand (`store_memories`, `set_waypoint`) from the main conversation worked.
-None of those conditions is confirmed as the cause.
+**Seen again on /exit, 2026-11-03.** From Kevin's bug report of 2026-11-03, plugin 3.2.0 on Windows 11: in a long
+Claude Code background job (several hours, hundreds of tool calls, earlier context auto-summarized), which had entered
+a git worktree midway, spawned subagents (not the `fork` type), and whose vector-memory MCP server had failed to
+connect at start and reconnected later, `/exit` → save failed with "nothing to fork"; declining to exit without saving
+gave `vector-memory: /exit cancelled.` Saving by hand (`store_memories`, `set_waypoint`) from the main conversation
+worked. None of those conditions is confirmed as the cause.
 
 Expected: a save that can't be drafted still leaves an easy way out, and the unanswered `reason` reaches the person,
 not only `$.ui.log`. The report's starting points: find when `$.model.fork` returns "nothing to fork"; surface the
@@ -78,10 +78,10 @@ Concerns `plugin/hooks/mods/index.ts`. Source: Kevin (branch docs/tech-debt-chec
 
 **In-memory vector cache for brute-force KNN**
 
-`knnSearch()` in `sqlite-utils.ts` does a full `SELECT id, vector FROM table` on every search call. For a personal
-memory system (<10K records, ~15MB) this is acceptable, but a write-through `Map<string, Float32Array>` cache
-invalidated on insert/update/delete would eliminate repeated I/O and allocation. Becomes more important as memory
-count grows.
+`knnSearch()` in `sqlite-utils.ts` does a full `SELECT id, vector FROM table` on every unscoped search (a
+project-scoped one reads only the project's rows, and `exact` mode skips it). For a personal memory system (<10K
+records, ~15MB) this is acceptable, but a write-through `Map<string, Float32Array>` cache invalidated on
+insert/update/delete would eliminate repeated I/O and allocation. Becomes more important as memory count grows.
 
 **Why it waits.** At personal scale the full scan is acceptable.
 
@@ -90,16 +90,17 @@ says it "becomes more important as memory count grows").
 
 ## lineage-inference-not-built
 
-**Lineage inference was never built, so confirm and reject have nothing to act on**
+**Lineage inference was never built, so no inferred edge exists to confirm or reject**
 
 Part of the knowledge graph's original design (2026-03-03) that was not built, although the old roadmap marked the
 feature done: "when a `decision` or `error` memory is stored, ANN search finds semantically similar recent memories
 and creates candidate `inferred` edges above a configurable threshold." The pieces around it exist (the `inferred`
 provenance, `lineage_confirm`, `lineage_reject`, `lineage_stats`), but `server/core/graph.service.ts` creates only
-`explicit` edges, so the confirm and reject tools are exposed with nothing they can ever act on.
+`explicit` edges, so `lineage_confirm` has no use yet. Neither tool checks an edge's provenance or category:
+`lineage_reject` deletes any edge, which makes it the way to remove a wrong `lineage_link`.
 
-**Why it waits.** Found by the docs migration. Either build the inference or drop the two tools (a MAJOR change to the
-MCP surface).
+**Why it waits.** Found by the docs migration. Either build the inference, or drop `lineage_confirm` (a MAJOR change to
+the MCP surface) and keep a way to delete an edge.
 
 Concerns `server/core/graph.service.ts`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
 
@@ -145,6 +146,10 @@ mode enables the full stack (HTTP server, conversation indexing, waypoint system
 simplify the setup for users who just want semantic memory without the Claude Code integration surface, and make the
 codebase boundary between core memory and integration features more explicit.
 
+Part of the split exists since that was written: HTTP is off unless `--plugin` or the transport mode asks for it, and
+history indexing is off without `--enable-history`. The tool list is still one set, with waypoints and history always
+in it.
+
 (`cc-plugins` was the plugin's earlier home; the plugin now lives in `plugin/` and is listed in the
 `aeriondyseti-plugins` marketplace.)
 
@@ -164,8 +169,9 @@ compatibility. This feature is experimental and may be removed or redesigned."
 Since 3.0.0 every project shares one global store, and the repo's rules say waypoints are keyed per project
 (`wp:<sha256 of normalized path>`) with deliberately no global `UUID_ZERO` copy, because a shared slot would be
 last-writer-wins across projects. The plugin's waypoint loading and its automatic checkpoints use waypoints, which in
-the shared store are kept apart only by these per-project keys. So the label and the code disagree: Kevin needs to say whether per-project waypoints are kept (then a decision
-record states it, and the label goes) or still open to removal.
+the shared store are kept apart only by these per-project keys. So the label and the code disagree: Kevin needs to say
+whether per-project waypoints are kept (then a decision record states it, and the label goes) or still open to
+removal.
 
 The no-project path still uses `UUID_ZERO`, and `getWaypoint` still falls back to a pre-migration `UUID_ZERO` copy
 when its project matches.
@@ -209,7 +215,7 @@ Concerns `.claude-plugin/schemas/plugin.schema.json`. Source: Kevin, 2026-11-03.
 
 **Code comments cite the old roadmap's feature numbers**
 
-About 45 comments in `server/` and `tests/` cite "Feature N" (for example `server/core/memory.ts`: "pin-protection
+Comments across `server/` and `tests/` cite "Feature N" (for example `server/core/memory.ts`: "pin-protection
 per roadmap Feature 9"; `server/core/memory.service.ts` and `server/transports/mcp/handlers.ts` hold most of them;
 `tests/phase2.test.ts` and `tests/phase3.test.ts` too). ROADMAP.md, which defined the numbers, left the tree in the
 docs migration; `git show e2874fb:ROADMAP.md` still resolves them. Each should say the feature in words.
@@ -219,6 +225,35 @@ comments overnight.
 
 Concerns `server/core/memory.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 60. Worth
 fixing when: TODO.
+
+## session-start-hook-matcher
+
+**The plugin's session-start hook may never run in a new session**
+
+`plugin/hooks/hooks.json` registers `session-start.ts` with the matcher `start`. Claude Code's hooks docs name the
+SessionStart sources `startup`, `resume`, `clear`, `compact` and `fork`, and compare a matcher made only of letters as
+an exact string, so `start` matches none of them. The mod in `plugin/hooks/mods/index.ts` tests for `startup`, but it
+only wraps what this hook loads. If so, a new session gets no waypoint and no conversation indexing; `/clear` works.
+
+**Why it waits.** Found by the review of a docs-only change. It rests on the docs and on local transcripts without a
+new-session record from this hook; check it in a real session first. The likely fix is the matcher `startup`.
+
+Concerns `plugin/hooks/hooks.json`. Source: layout review 2026-12-23. Worth fixing when: now, if a real session
+confirms it (suggested).
+
+## smoke-test-out-of-date
+
+**`bun run smoke` fails, then hangs**
+
+Run on Windows on 2026-12-23, `scripts/smoke-test.ts` passes its first five sections. Section 6 fails: the server
+exits with 143 instead of 0, and its lockfile stays. Section 7 expects the server to refuse a legacy LanceDB
+directory, which `relocateLegacyLanceDir` in `server/core/connection.ts` now moves aside. Section 8 runs the `migrate`
+subcommand, which is gone, so a normal server starts and the script waits for it. `docs/manual-checks.md` asks for a
+passing smoke run first.
+
+**Why it waits.** Found by the review of a docs-only change.
+
+Concerns `scripts/smoke-test.ts`. Source: layout review 2026-12-23. Worth fixing when: TODO.
 
 ## stray-root-file
 
@@ -231,3 +266,26 @@ shell redirection typed as `> &1` instead of `2>&1` wrote it. Nothing reads it.
 task.
 
 Concerns `&1`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
+
+## system-graph-types-updatable
+
+**System graph types can be changed, although they were designed as read-only**
+
+`server/core/graph.service.ts` refuses to delete a system type, but `updateEntityType` and `updateEdgeType` don't check
+for one. `update_edge_type` on `caused` can move it out of the lineage category, and `lineage_link` then rejects it.
+
+**Why it waits.** Found by the review of a docs-only change.
+
+Concerns `server/core/graph.service.ts`. Source: layout review 2026-12-23. Worth fixing when: TODO.
+
+## warmup-does-nothing-on-windows
+
+**`bun run warmup` and the postinstall warmup do nothing on Windows**
+
+`scripts/warmup.ts` runs only when `import.meta.url` equals `file://` plus `process.argv[1]`. On Windows the first is
+`file:///X:/…` and the second `file://X:\…`, so they never match, and the script exits with 0 and no output (run on
+2026-12-23). The models download on first use instead. The server's own `warmup` subcommand isn't affected.
+
+**Why it waits.** Found by the review of a docs-only change. `import.meta.main` is the likely fix.
+
+Concerns `scripts/warmup.ts`. Source: layout review 2026-12-23. Worth fixing when: TODO.

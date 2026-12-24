@@ -29,7 +29,8 @@ One component: the npm package (`server/`) and the plugin (`plugin/`) share one 
 ## Commands
 
 The full check (needs no keys, model calls, GPUs or live sessions; the first run downloads the embedding and
-reranker models from Hugging Face into the model cache, as `bun install`'s postinstall warmup does):
+reranker models from Hugging Face into the model cache; `bun install`'s postinstall warmup does so too, except on
+Windows, where it does nothing today):
 
 ```
 bun install --frozen-lockfile
@@ -42,18 +43,19 @@ claude plugin test plugin
 `bun run test` runs every suite except the benchmarks, through `scripts/test-runner.ts` (it preloads the embedding
 model and survives Bun's post-test crash). `bun run test:quick` (plain `bun test`) skips the model-dependent tests;
 `bun test tests/<file>.test.ts` runs one file. `claude plugin test plugin` runs the plugin's mod tests with Claude
-Code's own harness (not `bun:test`); CI doesn't run it. Others: `bun run dev` (watch), `bun run test:coverage`,
-`bun run warmup` (download the models), `bun run install:plugin` (the plugin's dependencies, needed for typecheck).
-Most tests need the preload `tests/preload.ts` (it loads the embedding model); shared helpers are in
-`tests/utils/test-helpers.ts`.
+Code's own harness (not `bun:test`); CI doesn't run it. Others: `bun run dev` (watch), `bun run test:coverage`, `bun
+run warmup` (download the models; does nothing on Windows today), `bun run install:plugin` (the plugin's dependencies,
+needed for typecheck). Most tests need the preload `tests/preload.ts` (it loads the embedding model); shared helpers
+are in `tests/utils/test-helpers.ts`.
 
 Live checks (opt-in, kept apart from the full check):
 
 ```
 bun run benchmark            the search-quality guard (below); probabilistic, so not in bun run test or CI
-bun run benchmark:update     appends a new averaged section to BENCHMARKS.md
+bun run benchmark:update     adds a new averaged section at the top of BENCHMARKS.md
 bun run benchmark:graph      graph lane off vs on; --write adds it to BENCHMARKS.md
-bun run smoke                spawns a real server in a temp dir and drives its HTTP API
+bun run smoke                spawns a real server in a temp dir and drives its HTTP API; its last
+                             sections are out of date, so it fails and then hangs
 docs/manual-checks.md        by hand, against Claude Code (written for 2.0)
 ```
 
@@ -84,9 +86,10 @@ Code:
   `BEGIN IMMEDIATE`.
 - **MCP array arguments** may arrive as JSON strings: read them with `asArray()` from
   `server/transports/mcp/handlers.ts`.
-- **Configuration is CLI-argument driven** (`server/config/index.ts`). The only environment variables are
+- **Configuration is CLI-argument driven** (`server/config/index.ts`). The server's only environment variables are
   `VECTOR_MEMORY_DEBUG` and the few that mirror a flag (`VECTOR_MEMORY_DB_PATH`, `VECTOR_MEMORY_HTTP_PORT`,
-  `VECTOR_MEMORY_RERANK`). Debug logging is on for any pre-release version (`X.Y.Z-*`) or with
+  `VECTOR_MEMORY_RERANK`). The plugin's hooks also read `VECTOR_MEMORY_URL`, which overrides how they find the
+  server. Debug logging is on for any pre-release version (`X.Y.Z-*`) or with
   `VECTOR_MEMORY_DEBUG=1`.
 - **The benchmark guard.** `bun run benchmark` (`tests/benchmark.test.ts`) holds search quality to minimum MRR and
   recall floors on the general dataset, and holds the graph lane to not costing the original queries while lifting
@@ -95,8 +98,8 @@ Code:
   locks).
 - **Style:** files kebab-case (`memory.service.ts`); classes PascalCase; functions and methods camelCase; constants
   SCREAMING_SNAKE_CASE (object dictionaries used as namespaces, such as `ansi`, stay camelCase). Relative imports
-  carry no `.js` extension (Bundler resolution); `import type` for type-only imports. No JSDoc tags: types are the
-  documentation, and short comments say why. No `console.log` except server startup messages. No linter or
+  carry no `.js` extension (Bundler resolution); `import type` for type-only imports. No JSDoc: TypeScript types serve
+  as documentation, and short `//` comments say why. No `console.log` except server startup messages. No linter or
   formatter is run; follow the existing patterns.
 
 Versions and releases:
@@ -108,30 +111,26 @@ Versions and releases:
   `package.json`, requires a stable tag to be on `main` and `CHANGELOG.md` to have its `## [X.Y.Z]` section, runs
   the tests and typecheck, publishes to npm with provenance and creates the GitHub Release from the changelog
   section. Nothing publishes on a branch push.
-- **Stable releases go through plugin-kit**, with `aeriondyseti-plugins` cloned beside this repo, on a
-  `release/<X.Y.Z>` branch, after the release's notes are under `## [Unreleased]`:
+- **Stable releases go through plugin-kit**, with `aeriondyseti-plugins` cloned beside this repo's container folder,
+  on a `release/<X.Y.Z>` branch, after the release's notes are under `## [Unreleased]`:
 
   ```
   bun scripts/sync-version.ts          # refresh hook-kit in plugin/bun.lock; commit it if it changed
   npx @aeriondyseti/plugin-kit release <patch|minor|major> --plugin plugin \
-    --marketplace ../aeriondyseti-plugins/.claude-plugin/marketplace.json
+    --marketplace ../../aeriondyseti-plugins/.claude-plugin/marketplace.json
   ```
 
   `plugin-kit release` bumps `package.json` and `plugin.json` by the same kind (pass `patch|minor|major`, never an
-  explicit version, so both move together), cuts `[Unreleased]` into `## [X.Y.Z] - <date>`, commits
-  `Release X.Y.Z`, tags `vX.Y.Z`, and pins the `vector-memory` entry's `ref`, `sha` and `version` in the
-  marketplace. It never pushes. Then add the new version's link reference at the foot of `CHANGELOG.md` and commit
-  it on the release branch (every tag has one). Kevin's shared `changelog-links` script, which is not in this repo,
-  writes them: it compares each version with the tag before it, pre-releases included, and rewrites every link, so
-  check that each compare link starts at the previous stable release, and fix any it points at a pre-release. Then,
-  with Kevin's word: push the branch, merge its PR with a merge commit, `git push origin vX.Y.Z` (publishes to npm
-  `@latest`), and only then commit and push the pinned `marketplace.json` in aeriondyseti-plugins.
-- **The plugin repo goes first.** Push this repo (merge and tag) before committing and pushing the updated
-  `marketplace.json`, and never edit marketplace entries by hand: `plugin-kit release` writes them.
-- **Pre-releases are `vX.Y.Z-rc.N`, nothing else** (the older `-dev.N` and bare `-rc` tags, and the `-alpha.N` npm
-  versions, are retired; `publish.yml`'s comment still gives `-beta.1` as its example), cut in order, and go to npm
-  `@next` from any branch; they are never added to the marketplace:
-  `npm version X.Y.Z-rc.N && git push --follow-tags` (the push needs Kevin's word).
+  explicit version, so both move together), cuts `[Unreleased]` into `## [X.Y.Z] - <date>`, commits `Release X.Y.Z`,
+  tags `vX.Y.Z`, and pins the `vector-memory` entry's `ref`, `sha` and `version` in the marketplace. It also writes
+  the new version's link at the foot of `CHANGELOG.md`, so don't add one by hand. It never pushes. Optional: to turn
+  that link into a compare link, run Kevin's shared `changelog-links` script (not in this repo), which rewrites every
+  link, and commit the result on the release branch. Then, with Kevin's word: push the branch, merge its PR with a
+  merge commit, `git push origin vX.Y.Z` (publishes to npm `@latest`), and only then commit and push the pinned
+  `marketplace.json` in aeriondyseti-plugins.
+- **Never edit marketplace entries by hand:** `plugin-kit release` writes them.
+- **Pre-releases are `vX.Y.Z-<pre>`,** such as `v3.1.0-beta.1`, and go to npm `@next` from any branch; they are never
+  added to the marketplace: `npm version 3.1.0-beta.1 && git push --follow-tags` (the push needs Kevin's word).
 - **`scripts/sync-version.ts` runs as npm's `version` hook:** `npm version` bumps `package.json`, then the hook
   stamps `plugin/.claude-plugin/plugin.json`, refreshes `@aeriondyseti/hook-kit` in `plugin/` and stages both, so
   they land in the version commit. Before a stable plugin-kit release, run it on its own. It takes an optional
@@ -157,6 +156,4 @@ Versions and releases:
   Task: <slug>
   Agent: claude-code/<label>
   ```
-- Versions: semver, tagged `vX.Y.Z`. 3.x: in use. A release, its version and its tag are cut only on Kevin's word,
-  by the release steps above.
 - Never push, release, tag or delete a branch without Kevin's word.

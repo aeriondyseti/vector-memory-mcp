@@ -11,7 +11,7 @@ Memory types are validated only on new writes through `store_memories`; memories
 `metadata.type` stay readable, and an unrecognized type is scored as `observation`. The type taxonomy's design
 suggested an `audit_memory_types` maintenance tool that scans the store and reports non-conforming types.
 
-Raised by Kevin, 2026-03-03. Worth doing when: TODO.
+Raised by Kevin, 2026-03-11. Worth doing when: TODO.
 
 ## embedding-model-evaluation
 
@@ -22,8 +22,10 @@ ongoing investigation). Already done, in 3.1.0: the fusion constant was retuned,
 added, and `EmbeddingsService` gained model profiles; the 384-d candidates evaluated (snowflake-arctic-embed-xs/-s,
 bge-small-en-v1.5) did not clearly beat `Xenova/all-MiniLM-L6-v2`, so the default stayed.
 
-Not yet evaluated: higher-dimension models (all-mpnet-base-v2 at 768-d, bge-base-en, gte-base, nomic-embed-text
-v1/v1.5) and code-specific embedding models. Criteria from the original note: retrieval benchmarks, model size
+Not yet evaluated: two more 384-d models (all-MiniLM-L12-v2, a drop-in swap, and gte-small), newer local models with
+ONNX weights, higher-dimension models (all-mpnet-base-v2 at 768-d, bge-base-en, gte-base, nomic-embed-text
+v1/v1.5) and code-specific embedding models. The weight balance between keyword and vector search is also still open.
+Criteria from the original note: retrieval benchmarks, model size
 (download and memory), speed relative to MiniLM-L6, performance on code and developer content, and ONNX
 availability.
 
@@ -47,6 +49,19 @@ designed:
 
 Raised by Kevin, 2026-03-03. Worth doing when: needed by a use (the old roadmap deferred them "to future phases as
 needed").
+
+## graph-provenance-and-filters
+
+**Settable provenance and more filters in the knowledge graph**
+
+The old roadmap marked the knowledge graph (feature 19) done, but these parts of its design weren't built:
+
+- `source_type`, `source_ref` and `credibility` set by the caller, and filtering by credibility. The columns exist,
+  but `server/core/graph.service.ts` always writes `agent`, no reference and 0.8.
+- An `entity_id` filter on `search_memories`.
+- A `memory_type` filter on `get_entity_memories`.
+
+Raised by Kevin, in the old roadmap. Worth doing when: TODO.
 
 ## import-file-memories-on-first-run
 
