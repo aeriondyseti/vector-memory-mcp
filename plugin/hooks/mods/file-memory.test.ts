@@ -198,11 +198,7 @@ const MEMORY_SECTION = `# Memory\n\nYou have a persistent file-based memory at \
 
 const entry = (name: string, mtimeMs: number) => ({ name, kind: "file" as const, size: 10, mtimeMs, isLink: false });
 
-/**
- * A POSIX path as the test wrote it. The engine resolves the paths of `fs.*`
- * calls by the platform's rules before a hook sees them, so on Windows
- * `/Users/me` arrives as `X:\\Users\\me`, on the current drive.
- */
+// Undoes the engine's path resolution: on Windows, an `fs.*` hook sees `/Users/me` as `X:\Users\me`.
 const asWritten = (resolved: string) => resolved.replace(/^[A-Za-z]:/, "").replaceAll("\\", "/");
 
 /**
