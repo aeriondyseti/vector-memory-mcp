@@ -10,6 +10,7 @@ import {
   isStoredReply,
   memoryDirFromPrompt,
   memoryFileName,
+  memoryFilePath,
   memoryListing,
   parseFileMemory,
   syncedToast,
@@ -19,6 +20,7 @@ const SERVER = "plugin:vector-memory:vector-memory";
 
 const MEMORY_DIR = "/Users/me/.claude/projects/-Users-me-repo/memory";
 const MEMORY_PATH = `${MEMORY_DIR}/prefers-bun.md`;
+const WINDOWS_MEMORY_DIR = "C:\\Users\\me\\.claude\\projects\\C--Users-me-repo\\memory";
 
 const MEMORY_FILE = `---
 name: prefers-bun
@@ -47,6 +49,13 @@ describe("memoryFileName", () => {
     expect(memoryFileName(`${MEMORY_DIR}-old/a.md`, MEMORY_DIR)).toBe(null);
     // A repo's own folder of the same shape is not the memory folder.
     expect(memoryFileName("/home/me/projects/app/memory/notes.md", MEMORY_DIR)).toBe(null);
+  });
+});
+
+describe("memoryFilePath", () => {
+  test("joins with the folder's own separator", async () => {
+    expect(memoryFilePath(MEMORY_DIR, "a.md")).toBe(`${MEMORY_DIR}/a.md`);
+    expect(memoryFilePath(WINDOWS_MEMORY_DIR, "a.md")).toBe(`${WINDOWS_MEMORY_DIR}\\a.md`);
   });
 });
 
@@ -188,6 +197,13 @@ const REPO_ROOT = "/Users/me/repo";
 const MEMORY_SECTION = `# Memory\n\nYou have a persistent file-based memory at \`${MEMORY_DIR}/\`. Write to it directly.`;
 
 const entry = (name: string, mtimeMs: number) => ({ name, kind: "file" as const, size: 10, mtimeMs, isLink: false });
+
+/**
+ * A POSIX path as the test wrote it. The engine resolves the paths of `fs.*`
+ * calls by the platform's rules before a hook sees them, so on Windows
+ * `/Users/me` arrives as `X:\\Users\\me`, on the current drive.
+ */
+const asWritten = (resolved: string) => resolved.replace(/^[A-Za-z]:/, "").replaceAll("\\", "/");
 
 /**
  * Stand in for the engine: Write/Edit/Bash calls that succeed (or error), a
@@ -430,13 +446,28 @@ describe("tool.call: Bash", () => {
     await $.tool.call({ tool: "Bash", command: 'cat > "$DIR/a.md" <<EOF ... EOF' });
     await h.settle(() => h.toasts.length > 0);
 
-    expect(h.lists).toEqual([MEMORY_DIR, MEMORY_DIR]);
-    expect(h.reads).toEqual([`${MEMORY_DIR}/a.md`, `${MEMORY_DIR}/new.md`]);
+    expect(h.lists.map(asWritten)).toEqual([MEMORY_DIR, MEMORY_DIR]);
+    expect(h.reads.map(asWritten)).toEqual([`${MEMORY_DIR}/a.md`, `${MEMORY_DIR}/new.md`]);
     expect(h.calls.map((c) => (c.args.memories as Array<{ key: string }>)[0]?.key)).toEqual([
       `file-memory:${MEMORY_DIR}/a.md`,
       `file-memory:${MEMORY_DIR}/new.md`,
     ]);
     expect(h.toasts).toEqual(["Vector Memory: synced 2 file memories"]);
+  });
+
+  test("a Windows memory file keeps one key whether Write or Bash changed it", async ($, on) => {
+    const h = harness(on, {
+      files: [other("a"), other("a").replace("faster", "quicker")],
+      section: `# Memory\n\nYou have a persistent file-based memory at \`${WINDOWS_MEMORY_DIR}\\\`.`,
+      listings: [[entry("a.md", 1)], [entry("a.md", 2)]],
+    });
+    await $.tool.call({ tool: "Write", file_path: `${WINDOWS_MEMORY_DIR}\\a.md`, content: "x" });
+    await h.settle(() => h.toasts.length === 1);
+    await $.tool.call({ tool: "Bash", command: "sed -i ..." });
+    await h.settle(() => h.toasts.length === 2);
+
+    const key = `file-memory:${WINDOWS_MEMORY_DIR}\\a.md`;
+    expect(h.calls.map((c) => (c.args.memories as Array<{ key: string }>)[0]?.key)).toEqual([key, key]);
   });
 
   test("still syncs when the command failed after writing", async ($, on) => {

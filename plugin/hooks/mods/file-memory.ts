@@ -16,6 +16,16 @@ export function memoryFileName(path: string, dir: string): string | null {
   return /[\\/]/.test(name) || !isFileMemoryName(name) ? null : name;
 }
 
+/**
+ * The path of the file `name` in the memory folder `dir`, joined with the
+ * folder's own separator: a file has one path, and so one key, whichever tool
+ * wrote it.
+ */
+export function memoryFilePath(dir: string, name: string): string {
+  const separator = dir.lastIndexOf("\\") > dir.lastIndexOf("/") ? "\\" : "/";
+  return `${dir}${separator}${name}`;
+}
+
 export interface FileMemory {
   name: string;
   description?: string;
