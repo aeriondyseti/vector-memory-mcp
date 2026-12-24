@@ -53,7 +53,6 @@ Seen on Windows, Claude Code 2.1.358, 2026-12-24:
 - Before the fresh-start rule: with both fixed, a new `-p` session loaded a saved waypoint and could answer from it.
 - A new `--bg` session then stopped at "Load the waypoint…?" and never reached its prompt.
 - Before the fresh-start rule: with the background rule added, the same `--bg` session loaded the waypoint unasked and answered from it.
-- Not seen live: the question in a new session someone is attached to. A unit test covers it.
 - `tests/plugin-hooks.test.ts` can't catch the stdin fault in CI, because Bun 1.3.14 doesn't have it.
 
 ## Review
@@ -92,6 +91,22 @@ D5 index.ts: under `never`, a failed check for a person would have loaded the wa
 Seen live at 53d15e1, with a saved waypoint: a new -p and a new --bg session both started without it, and the --bg one
 finished without asking.
 
+Round 3: reviewed 2df6bcd (ask only while someone has the session open), fixes in the commit after 7064879. Small round:
+R1, R2, one verifier.
+
+E1, E3 confirmed  index.ts: after a reload, an open background session counted as unattended; the author's live run
+   showed the same for a reopened one. The version that writes `unwatched` is now kept across sessions. Left: a reload
+   between a session's start and its first prompt loses the offer, and it starts fresh.
+E2 unconfirmed   index.ts: a prompt during the start hook might flip its decision. A local copy now rules it out.
+E4 unconfirmed   a person attached only from a phone or an app may count as nobody. Dropped; nobody has checked it.
+E5, E15, E17, E19, E20 refuted. E15: a skill tells every session to load the waypoint; fix/skill-tool-names deletes it.
+E6, E7, E9, E11, E12, E16 confirmed  README, design, changelog, option texts and comments were inexact. Reworded.
+E8 confirmed     index.ts: a failed read of the waypoint looked like "none". It now throws, and the person is told.
+E10 confirmed    this file said the question hadn't been seen live. Removed.
+E13 confirmed    new JSDoc blocks. Now line comments.
+E14 confirmed    presence.ts: an oddly typed `unwatched` read as watched. Now unknown.
+E18 confirmed    test helpers gained defaults. Now required.
+
 ## How Claude Code marks a watched session (2.1.358, seen 2026-12-24)
 
 `<config dir>/sessions/<pid>.json`: `kind` is `interactive` or `bg`; a `bg` one has `unwatched: true` while nobody has it
@@ -100,7 +115,12 @@ Ctrl+Enter it was gone at the first prompt in 5 of 5 runs; with Enter it was the
 stayed `0` throughout, and the drawing size and `/status` didn't help.
 
 Seen live with the finished plugin, a saved waypoint and a test database: Ctrl+Enter asked, waited 12 s for the answer and
-loaded; Enter didn't ask and started fresh; a terminal session asked at its start.
+loaded; Enter didn't ask and started fresh; a terminal session asked at its start. Seen again in Kevin's own Windows
+Terminal at 2df6bcd: a terminal session asked, loaded and answered from the waypoint; Ctrl+Enter asked, and "Start fresh"
+kept it out; Enter didn't ask; a /clear in that session, opened later, asked.
+
+A session that was stopped and is opened again is watched from its start, so the plugin keeps (in its own store) the
+Claude Code version that last wrote `unwatched`, and trusts a missing field only in that version.
 
 ## What is left
 

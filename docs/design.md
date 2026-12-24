@@ -118,10 +118,10 @@ Through 3.2.0 and `[Unreleased]` in `CHANGELOG.md` (the changelog is the full re
 - Continuity: waypoints, handoffs, episodes, the session-context menu.
 - Conversation history indexing and search.
 - The knowledge graph.
-- The plugin: waypoint loading in a new session and after `/clear` (in a background session at its first prompt, and
-  only while someone has it open, which the mod reads from an undocumented Claude Code file; without it, background
-  sessions are never asked), automatic checkpoints (waypoint or memories only) before compaction, `/clear` and
-  `/exit`, and file-based memory sync.
+- The plugin: waypoint loading in a new session and after `/clear` (in a background session only while someone has it
+  open, and for a new one at its first prompt; the mod reads whether someone has from an undocumented Claude Code
+  file; without it, background sessions are never asked), automatic checkpoints (waypoint or memories only) before
+  compaction, `/clear` and `/exit`, and file-based memory sync.
 
 ## Glossary
 

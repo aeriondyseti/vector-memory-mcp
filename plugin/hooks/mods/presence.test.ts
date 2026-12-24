@@ -22,6 +22,7 @@ describe("session file", () => {
 
   test("is unknown when it says neither", async () => {
     expect(parseSessionFile('{"kind":"other"}')).toEqual({ kind: "unknown" });
+    expect(parseSessionFile('{"kind":"bg","unwatched":"yes"}')).toEqual({ kind: "unknown" });
     expect(parseSessionFile("{}")).toEqual({ kind: "unknown" });
     expect(parseSessionFile("null")).toEqual({ kind: "unknown" });
   });

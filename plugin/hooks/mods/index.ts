@@ -13,7 +13,8 @@
  * place of compacting — memories only, just compact, cancel a `/compact`, or
  * type notes under "Other" that steer that waypoint), `always` saves a
  * waypoint, compacts and appends it, `never` does nothing. Nobody to ask
- * (-p, SDK) or a plugin's compaction: as `always`. `/compact <text>` steers
+ * (-p, SDK, an auto-compaction in a background session nobody has open) or a
+ * plugin's compaction: as `always`. `/compact <text>` steers
  * the draft too.
  *
  * /clear and /exit (and aliases: /new, /reset, /quit) — before the command
@@ -28,7 +29,8 @@
  * to save at the /clear just run is loaded without asking again. A new
  * background session does this at its first prompt, and only while someone
  * has it open. A new session with nobody there (-p and the SDK too) starts
- * fresh, whatever the option says.
+ * fresh, whatever the option says; so does a /clear in a background session
+ * nobody has open. The SDK's /clear loads it.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After
@@ -57,6 +59,7 @@ import {
   compactionDecision,
   errorMessage,
   findWaypointContext,
+  formatWaypointContext,
   loadQuestion,
   type MemoryDraft,
   memoriesArgs,
@@ -68,7 +71,6 @@ import {
   savedToast,
   storedMemoryIds,
   waypointArgs,
-  waypointContext,
 } from "./checkpoint.ts";
 import {
   changedMemoryFiles,
@@ -174,11 +176,12 @@ async function saveCheckpoint(
   }
 }
 
-/** The project's latest waypoint, with the memories it names; null when none. */
+// Null when the project has no waypoint; throws when it can't be read.
 async function fetchWaypoint($: EngineInterface, server: string): Promise<string | null> {
   const loaded = await $.mcp.call(server, "get_waypoint", {});
   const text = resultText(loaded);
-  return loaded.isError || text === "" || text.startsWith("No stored waypoint") ? null : text;
+  if (loaded.isError || text === "") throw new Error(`get_waypoint failed: ${text || "empty reply"}`);
+  return text.startsWith("No stored waypoint") ? null : text;
 }
 
 /** The waypoint as a message for the conversation, headed by `how` it got there; null when none. */
@@ -270,23 +273,32 @@ let loadCheckpointMode: CheckpointMode = "ask";
 /** A waypoint was saved at the /clear now running: the session it starts loads it unasked. */
 let isSavedAtClear = false;
 
-/** A new background session's first prompt is still to come: the waypoint may be offered then. */
+// A new background session's first prompt is still to come. A reload in between
+// loses this, and the session then starts fresh.
 let isOfferPending = false;
 
-// A background session starts unwatched, even one opened as it is dispatched. Until
-// that has been seen, a missing `unwatched` may mean that Claude Code dropped the
-// field, and a question would then stop sessions nobody is looking at.
-let hasSeenUnwatched = false;
-
-/** How long opening a session may lag behind the prompt it was dispatched with. */
+// Opening a session may lag this much behind the prompt it was dispatched with.
 const OPENING_GRACE_MS = 250;
+
+// The Claude Code version that last wrote `unwatched`, kept across sessions. A
+// session reopened after a stop is watched from its start, so it can't show by
+// itself that a missing field means "watched" and not that an update dropped it.
+const UNWATCHED_SEEN_IN = "unwatchedSeenIn";
 
 async function readSessionFile($: EngineInterface): Promise<SessionPresence | { kind: "unknown" }> {
   try {
     const { CLAUDE_PID } = await $.process.hookEnv();
     const { transcriptPath } = await $.session.info();
     const path = CLAUDE_PID === undefined ? null : sessionFilePath(transcriptPath, CLAUDE_PID);
-    return path === null ? { kind: "unknown" } : parseSessionFile(await $.fs.read(path));
+    if (path === null) return { kind: "unknown" };
+    const presence = parseSessionFile(await $.fs.read(path));
+    if (presence.kind !== "background") return presence;
+
+    const { version } = await $.session.version();
+    const isSeenHere = (await $.store.get(UNWATCHED_SEEN_IN)) === version;
+    if (presence.isWatched) return isSeenHere ? presence : { kind: "unknown" };
+    if (!isSeenHere) await $.store.set(UNWATCHED_SEEN_IN, version);
+    return presence;
   } catch (err) {
     $.ui.log(`${LABEL}: session file not read: ${errorMessage(err)}`, { to: "debug" });
     return { kind: "unknown" };
@@ -295,17 +307,13 @@ async function readSessionFile($: EngineInterface): Promise<SessionPresence | { 
 
 async function sessionPresence($: EngineInterface): Promise<SessionPresence> {
   const read = await readSessionFile($);
-  if (read.kind === "interactive") return read;
-  if (read.kind === "background") {
-    if (!read.isWatched) hasSeenUnwatched = true;
-    return { kind: "background", isWatched: read.isWatched && hasSeenUnwatched };
-  }
+  if (read.kind !== "unknown") return read;
   // Documented as set in each background session; its shells' children inherit it.
   const isBackground = Boolean(await $.env.get("CLAUDE_JOB_DIR"));
   return isBackground ? { kind: "background", isWatched: false } : { kind: "interactive" };
 }
 
-/** Whether someone can answer a question now. No surface: `-p` or the SDK. */
+// Whether someone can answer a question now. No surface: `-p` or the SDK.
 async function isSomeoneThere($: EngineInterface): Promise<boolean> {
   if ((await $.session.surfaces()).length === 0) return false;
   const presence = await sessionPresence($);
@@ -315,7 +323,8 @@ async function isSomeoneThere($: EngineInterface): Promise<boolean> {
 /** After the classic SessionStart hooks: keep or drop the waypoint they loaded. */
 const chooseWaypointAtStart: Hook<"classic.SessionStart"> = async ($, e, next) => {
   const presence = await sessionPresence($);
-  isOfferPending = e.source === "startup" && presence.kind === "background" && loadCheckpointMode !== "never";
+  const isOfferedLater = e.source === "startup" && presence.kind === "background" && loadCheckpointMode !== "never";
+  isOfferPending = isOfferedLater;
   const started = await next(e);
   const wasSavedAtClear = isSavedAtClear;
   isSavedAtClear = false;
@@ -326,7 +335,7 @@ const chooseWaypointAtStart: Hook<"classic.SessionStart"> = async ($, e, next) =
   if (at < 0 || wasSavedAtClear) return started;
 
   const dropped = { ...started, additionalContext: context.filter((_, i) => i !== at) };
-  if (isOfferPending) return dropped;
+  if (isOfferedLater) return dropped;
 
   if (loadCheckpointMode !== "never") {
     if (await isSomeoneThere($)) {
@@ -340,11 +349,9 @@ const chooseWaypointAtStart: Hook<"classic.SessionStart"> = async ($, e, next) =
   return dropped;
 };
 
-/**
- * At a new background session's first prompt, when someone has it open: offer
- * the waypoint. Not at its start, because Claude Code starts spare sessions
- * before one is dispatched, so the waypoint is also read afresh here.
- */
+// Offers a new background session the waypoint at its first prompt, when someone has
+// it open. Not at its start: Claude Code starts spare sessions before one is
+// dispatched, which is also why the waypoint is read afresh here.
 const offerWaypointAtFirstPrompt: Hook<"prompt.submit"> = async ($, e, next) => {
   if (!isOfferPending || e.isMeta) return next(e);
   isOfferPending = false;
@@ -354,11 +361,18 @@ const offerWaypointAtFirstPrompt: Hook<"prompt.submit"> = async ($, e, next) => 
     if (!(await isSomeoneThere($))) return next(e);
   }
 
-  const server = await connectServer($);
-  const text = server === null ? null : await fetchWaypoint($, server);
+  let text: string | null;
+  try {
+    const server = await connectServer($);
+    text = server === null ? null : await fetchWaypoint($, server);
+  } catch (err) {
+    $.ui.log(`${LABEL}: waypoint not read: ${errorMessage(err)}`);
+    $.ui.toast("Vector Memory: waypoint could not be read — starting fresh");
+    return next(e);
+  }
   if (text === null) return next(e);
 
-  const waypoint = waypointContext(text);
+  const waypoint = formatWaypointContext(text);
   if (loadCheckpointMode === "ask" && !(await askToLoad($, waypoint))) return next(e);
   return next({ ...e, context: [...(e.context ?? []), waypoint] });
 };

@@ -147,10 +147,12 @@ When:
   *"Load the waypoint saved 2h ago (feat/x) into this session?"*: *Load
   waypoint* or *Start fresh*. Dismissing the question loads it. A waypoint you
   just chose to save at `/clear` loads without asking again. Set
-  `loadCheckpoint` to `always` or `never` to skip the question. A
-  background session is asked at its first prompt instead, and only if you have
-  it open then (Ctrl+Enter in the agents view); otherwise it starts fresh, as
-  `-p` and the SDK always do.
+  `loadCheckpoint` to `always` or `never` to skip the question. A new
+  background session is asked at its first prompt instead, and only if you
+  have it open then (Ctrl+Enter in the agents view). After `/clear`, a
+  background session is asked at once, if you have it open. Otherwise it
+  starts fresh, whatever `loadCheckpoint` says, as a new `-p` or SDK session
+  always does.
 
 If drafting or saving fails, `/compact` and `/clear` ask whether to continue
 anyway; an auto-compaction proceeds unchanged. A waypoint is still saved when

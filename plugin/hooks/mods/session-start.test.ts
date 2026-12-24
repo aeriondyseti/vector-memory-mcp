@@ -4,7 +4,7 @@
 
 import { describe, expect, mock, test } from "claude-code/testing";
 import type { On } from "claude-code";
-import { ANSWER, findWaypointContext, loadQuestion, waypointContext } from "./checkpoint.ts";
+import { ANSWER, findWaypointContext, formatWaypointContext, loadQuestion } from "./checkpoint.ts";
 
 const NOW = Date.parse("2026-10-06T12:00:00.000Z");
 
@@ -20,11 +20,21 @@ const SAVED_WAYPOINT = "# Waypoint - /repo\n**Date:** 2026-10-06 11:00 | **Branc
 interface Session {
   file: { kind: string; unwatched?: true } | null;
   env: Record<string, string>;
+  /** The Claude Code version that wrote `unwatched` before; `null` when none did. */
+  seenIn: string | null;
+  /** What happens while the first prompt waits for the session to be opened. */
+  onSleep: () => void;
 }
 
+const VERSION = "2.1.358";
 const JOB_ENV = { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" };
-const terminal = (): Session => ({ file: { kind: "interactive" }, env: {} });
-const background = (): Session => ({ file: { kind: "bg", unwatched: true }, env: JOB_ENV });
+const terminal = (): Session => ({ file: { kind: "interactive" }, env: {}, seenIn: null, onSleep: () => {} });
+const background = (): Session => ({
+  file: { kind: "bg", unwatched: true },
+  env: JOB_ENV,
+  seenIn: null,
+  onSleep: () => {},
+});
 
 /** Someone opens the background session. */
 function open(session: Session): void {
@@ -51,7 +61,6 @@ function harness(
     context = [OTHER_CONTEXT, WAYPOINT],
     surfaces = ["terminal"] as const as readonly "terminal"[],
     answers = [] as (string | null)[],
-    onSleep = () => {},
   } = {}
 ): Harness {
   const asked: string[] = [];
@@ -59,6 +68,8 @@ function harness(
 
   on("classic.SessionStart", () => ({ additionalContext: context }));
   mock.env(on, session.env);
+  mock.store(on, session.seenIn === null ? {} : { unwatchedSeenIn: session.seenIn });
+  on("session.version", () => ({ value: { version: VERSION } }));
   on("process.hookEnv", () => ({ value: { CLAUDE_PID: "42" } }));
   on("session.info", () => ({ value: { transcriptPath: "/home/u/.claude/projects/-repo/abc.jsonl" } }));
   on("fs.read", (_$, e) => {
@@ -66,7 +77,7 @@ function harness(
     return { value: JSON.stringify(session.file) };
   });
   on("clock.sleep", () => {
-    onSleep();
+    session.onSleep();
     return { value: undefined };
   });
   on("prompt.submit", (_$, e) => {
@@ -191,6 +202,15 @@ describe("loading at session start (ask)", () => {
     expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
   });
 
+  test("asks after a /clear in a background session that was open from its start (reopened)", async ($, on) => {
+    const h = harness(on, { ...background(), file: { kind: "bg" }, seenIn: VERSION }, { answers: [ANSWER.load] });
+
+    await $.classic.SessionStart({ source: "resume" });
+    await $.classic.SessionStart({ source: "clear" });
+
+    expect(h.asked.length).toBe(1);
+  });
+
   test("starts fresh after a /clear in a background session nobody has open", async ($, on) => {
     const h = harness(on, background());
 
@@ -209,7 +229,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("asks in a terminal session whose file can't be read", async ($, on) => {
-    const h = harness(on, { file: null, env: {} }, { answers: [ANSWER.load] });
+    const h = harness(on, { ...terminal(), file: null }, { answers: [ANSWER.load] });
 
     await $.classic.SessionStart({ source: "startup" });
 
@@ -314,8 +334,8 @@ describe("a new background session's first prompt", () => {
   });
 
   test("words the question from the saved waypoint", async () => {
-    expect(loadQuestion(waypointContext(SAVED_WAYPOINT), NOW)).toBe(OFFERED);
-    expect(loadQuestion(waypointContext("no date line"), NOW)).toBe("Load the waypoint last saved into this session?");
+    expect(loadQuestion(formatWaypointContext(SAVED_WAYPOINT), NOW)).toBe(OFFERED);
+    expect(loadQuestion(formatWaypointContext("no date line"), NOW)).toBe("Load the waypoint last saved into this session?");
   });
 
   test("enters alone when the person starts fresh", async ($, on) => {
@@ -332,7 +352,8 @@ describe("a new background session's first prompt", () => {
 
   test("waits a moment for a session that is being opened", async ($, on) => {
     const session = background();
-    const h = harness(on, session, { answers: [ANSWER.load], onSleep: () => open(session) });
+    session.onSleep = () => open(session);
+    const h = harness(on, session, { answers: [ANSWER.load] });
 
     await $.classic.SessionStart({ source: "startup" });
     await $.prompt.submit({ text: "Do the thing." });
@@ -353,8 +374,8 @@ describe("a new background session's first prompt", () => {
     expect(h.entered).toEqual([[], []]);
   });
 
-  test("never asks when `unwatched` was never seen (the field may be gone)", async ($, on) => {
-    const h = harness(on, { file: { kind: "bg" }, env: JOB_ENV });
+  test("never asks when this Claude Code hasn't been seen to write `unwatched`", async ($, on) => {
+    const h = harness(on, { ...background(), file: { kind: "bg" }, seenIn: "2.1.300" });
 
     await $.classic.SessionStart({ source: "startup" });
     await $.prompt.submit({ text: "Do the thing." });
@@ -363,7 +384,7 @@ describe("a new background session's first prompt", () => {
   });
 
   test("never asks when a background session's file can't be read", async ($, on) => {
-    const h = harness(on, { file: null, env: JOB_ENV });
+    const h = harness(on, { ...background(), file: null });
 
     await $.classic.SessionStart({ source: "startup" });
     await $.prompt.submit({ text: "Do the thing." });
