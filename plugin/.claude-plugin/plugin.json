@@ -45,7 +45,7 @@
     "loadCheckpoint": {
       "type": "string",
       "title": "Load waypoint at start and after /clear",
-      "description": "Load the latest waypoint into a new session: ask each time, always load, or never. A new background session and claude -p never load it.",
+      "description": "Load the latest waypoint into a new session: ask each time, always load, or never. A background session loads it only if you have it open at its first prompt; claude -p never does.",
       "options": [
         "ask",
         "always",

@@ -17,8 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Files without frontmatter `name` or a body are skipped; a failed sync is logged and never affects the tool call. New `fileMemorySync` option (`on` | `off`, default `on`).
 
 ### Fixed
-- **The waypoint loads in a new session**: the session-start hook was registered for `start`, a source Claude Code never sends, so it never ran; it is now registered for `startup`. A new background session, `-p` and the SDK start fresh, with no question and no waypoint, whatever `loadCheckpoint` says. (session-start-hook-matcher)
+- **The waypoint loads in a new session**: the session-start hook was registered for `start`, a source Claude Code never sends, so it never ran; it is now registered for `startup`. `-p` and the SDK start fresh. A background session is asked at its first prompt, and only if you have it open then (Ctrl+Enter in the agents view); otherwise it starts fresh. (session-start-hook-matcher)
 - **The session-start and `/clear` hooks no longer exit silently on some Bun versions**: on Bun 1.3.10 and 1.4.5 (not 1.3.14) they ended before doing anything, so no waypoint loaded after `/clear` either. (session-start-hook-matcher)
+- **An unattended background session no longer stops at a question**: an auto-compaction there saves a waypoint and compacts, and a `/clear` starts fresh. (session-start-hook-matcher)
 - **The hooks' message says "Waypoint found"**, not "loaded", because the waypoint may still be declined or dropped. (session-start-hook-matcher)
 - **Tests**: the file-memory sync test passes on Windows, and the project-filter search test no longer times out on a busy disk.
 

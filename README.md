@@ -136,7 +136,8 @@ When:
   - *Cancel*: only for `/compact`. An auto-compaction can't be cancelled (the
     conversation no longer fits), and Esc there saves a waypoint and compacts.
 
-  Text after `/compact` also steers the draft. With nobody to ask (`-p`, SDK),
+  Text after `/compact` also steers the draft. With nobody to ask (`-p`, SDK,
+  or an auto-compaction in a background session you don't have open),
   for a plugin's compaction, or with `compactCheckpoint` set to `always` in
   `/config`, it saves a waypoint, compacts, and appends the waypoint to the
   compacted conversation. `never` leaves compaction alone.
@@ -146,8 +147,10 @@ When:
   *"Load the waypoint saved 2h ago (feat/x) into this session?"*: *Load
   waypoint* or *Start fresh*. Dismissing the question loads it. A waypoint you
   just chose to save at `/clear` loads without asking again. Set
-  `loadCheckpoint` to `always` or `never` to skip the question. A new
-  background, `-p` or SDK session starts fresh, whatever this is set to.
+  `loadCheckpoint` to `always` or `never` to skip the question. A
+  background session is asked at its first prompt instead, and only if you have
+  it open then (Ctrl+Enter in the agents view); otherwise it starts fresh, as
+  `-p` and the SDK always do.
 
 If drafting or saving fails, `/compact` and `/clear` ask whether to continue
 anyway; an auto-compaction proceeds unchanged. A waypoint is still saved when

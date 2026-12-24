@@ -182,16 +182,24 @@ interface Asking {
  * A person at a terminal who answers each question with the next of
  * `answers` (`null` dismisses), a fork drafting DRAFT and MEMORIES unless
  * `fails`, and a server that stores them (and hands no waypoint back when
- * `noWaypoint`).
+ * `noWaypoint`). The session is a terminal's own unless `sessionFile` says so.
  */
 function asking(
   on: On,
-  { answers = [] as (string | null)[], fails = false, noWaypoint = false } = {}
+  {
+    answers = [] as (string | null)[],
+    fails = false,
+    noWaypoint = false,
+    sessionFile = { kind: "interactive" } as { kind: string; unwatched?: true },
+  } = {}
 ): Asking {
   const h: Omit<Asking, "compacted"> = { calls: [], prompts: [], asked: [] };
   let compacted = false;
 
   on("session.surfaces", () => ({ value: ["terminal"] as const }));
+  on("process.hookEnv", () => ({ value: { CLAUDE_PID: "42" } }));
+  on("session.info", () => ({ value: { transcriptPath: "/home/u/.claude/projects/-repo/abc.jsonl" } }));
+  on("fs.read", () => ({ value: JSON.stringify(sessionFile) }));
   on("mcp.connect", () => ({ value: { isConnected: true, server: SERVER } }));
   on("model.fork", (_$, e) => {
     h.prompts.push(e.prompt);
@@ -304,6 +312,25 @@ describe("session.compact (ask)", () => {
     expect(h.calls.map((c) => c.tool)).toEqual(["store_memories", "set_waypoint", "get_waypoint"]);
     expect(h.compacted()).toBe(true);
     expect(result.messages?.length).toBe(2);
+  });
+
+  test("auto-compaction in a background session nobody has open: saves and compacts unasked", async ($, on) => {
+    const h = asking(on, { sessionFile: { kind: "bg", unwatched: true } });
+
+    await $.session.compact({ trigger: "auto", messages: TRANSCRIPT });
+
+    expect(h.asked).toEqual([]);
+    expect(h.calls.map((c) => c.tool)).toEqual(["store_memories", "set_waypoint", "get_waypoint"]);
+    expect(h.compacted()).toBe(true);
+  });
+
+  test("/compact asks whatever the session file says: someone typed it", async ($, on) => {
+    const h = asking(on, { answers: [ANSWER.cancel], sessionFile: { kind: "bg", unwatched: true } });
+
+    await $.session.compact({ trigger: "manual", messages: TRANSCRIPT });
+
+    expect(h.asked.length).toBe(1);
+    expect(h.compacted()).toBe(false);
   });
 
   test("notes typed under Other: a waypoint instead, steered by them and /compact's", async ($, on) => {

@@ -12,7 +12,12 @@ A new Claude Code session gets the project's waypoint, as the README says. This 
 - 2026-12-24: test the session-start hook in a new session and, if the test confirms the cause, change its matcher to
   `startup` on a new branch. No push or pull request without his word.
 - 2026-12-24: "A new background session (and claude -p) should assume we want a fresh start and never load the
-  waypoint".
+  waypoint". Replaced the same day by the next two.
+- 2026-12-24: "for a session that is only unattached sessions are decline-always; Whenever a human is watching, even at a
+  new session, I'd like it to be able to ask." He agreed to depend on the undocumented `unwatched` field, with a fallback
+  that never asks.
+- 2026-12-24: of three ways to ask in sessions from the agents view, he chose C: only when the session is opened as it is
+  dispatched (Ctrl+Enter). One dispatched with Enter starts fresh, also when it is opened later.
 
 ## Out of scope
 
@@ -21,13 +26,17 @@ A new Claude Code session gets the project's waypoint, as the README says. This 
 ## Choices made here
 
 - `runHook` is awaited at the top level in both hook scripts. Without it the matcher fix has no effect on Bun 1.4.5.
-- "Never" holds under `loadCheckpoint: always` too. The SDK follows the same rule, because the mod can't tell it from
-  `-p`. A `/clear` in a background session still asks.
-- The sign of a background session is `CLAUDE_JOB_DIR`, which Claude Code documents as set in each one.
+- `always` follows the same rule: in a background session it loads only if someone has it open at its first prompt.
+- `-p` and the SDK always start fresh. The SDK's `/clear` still loads the waypoint, as before this branch.
+- In a background session nobody has open, `/clear` starts fresh, and an auto-compaction saves a waypoint and compacts. A
+  typed `/compact` always asks.
+- The waypoint is read at the first prompt, not at the start, because the agents view starts spare sessions early.
+- The first prompt waits up to 250 ms more for the session to be opened, because opening and prompt arrive together.
+- When the session file can't be read, `CLAUDE_JOB_DIR` decides: set, nobody is there; unset, it is a terminal's session.
 
 ## Done when
 
-- [ ] a new session at a terminal loads the waypoint, seen in a real session
+- [x] a new session at a terminal loads the waypoint, seen in a real session
 - [x] a new background session does its task without waiting for an answer, seen in a real session
 - [x] review complete; every confirmed finding fixed, or raised as debt with the reason
 - [ ] full check green
@@ -82,6 +91,16 @@ D5 index.ts: under `never`, a failed check for a person would have loaded the wa
 
 Seen live at 53d15e1, with a saved waypoint: a new -p and a new --bg session both started without it, and the --bg one
 finished without asking.
+
+## How Claude Code marks a watched session (2.1.358, seen 2026-12-24)
+
+`<config dir>/sessions/<pid>.json`: `kind` is `interactive` or `bg`; a `bg` one has `unwatched: true` while nobody has it
+open. It went within 0.15 s of opening and came back within 0.1 s of leaving; a peek (Space) doesn't change it. With
+Ctrl+Enter it was gone at the first prompt in 5 of 5 runs; with Enter it was there. `CLAUDE_CODE_SESSION_ATTENDED`
+stayed `0` throughout, and the drawing size and `/status` didn't help.
+
+Seen live with the finished plugin, a saved waypoint and a test database: Ctrl+Enter asked, waited 12 s for the answer and
+loaded; Enter didn't ask and started fresh; a terminal session asked at its start.
 
 ## What is left
 

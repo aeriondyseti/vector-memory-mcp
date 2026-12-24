@@ -290,6 +290,17 @@ export function findWaypointContext(context: readonly string[] | undefined): num
   return context?.findIndex((c) => c.startsWith(WAYPOINT_HEADING)) ?? -1;
 }
 
+/**
+ * What `get_waypoint` returned, as the session-start hook words it: the heading
+ * takes the date (UTC) and branch from the waypoint's own first lines.
+ */
+export function waypointContext(text: string): string {
+  const saved = text.match(/^\*\*Date:\*\* (\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}) \| \*\*Branch:\*\* (.+)$/m);
+  const parts = saved ? [`Updated: ${saved[1]}T${saved[2]}:00.000Z`] : ["last saved"];
+  if (saved?.[3] !== undefined && saved[3] !== "unknown") parts.push(`Branch: ${saved[3]}`);
+  return `${WAYPOINT_HEADING}${parts.join(" | ")})\n\n${RECALLED_CONTEXT_NOTE}\n\n${text}`;
+}
+
 function age(iso: string, now: number): string | null {
   const seconds = Math.floor((now - new Date(iso).getTime()) / 1000);
   if (Number.isNaN(seconds)) return null;
