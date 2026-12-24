@@ -15,7 +15,8 @@ The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
 
 - **Shown at session start.** Built-in: `MEMORY.md`, an index with one line per memory, up to 200 lines or 25 KB.
   Vector memory: meant to be the latest waypoint with the memories it names, but see `session-start-hook-matcher`; no
-  index of the rest.
+  index of the rest. The old roadmap meant this hook to show the pinned-memory menu; the `get_session_context` tool
+  was built for that, but no hook calls it (nor `proactive_context`, meant for a prompt hook too).
 - **Finding a memory.** Built-in: the model sees its title in the index. Vector memory: the model has to think of
   searching.
 - **Reading a memory.** Built-in: file tools the model always has. Vector memory: an MCP tool, which can be deferred,
@@ -74,14 +75,28 @@ follow-up question and the cancel path.
 Concerns `plugin/hooks/mods/index.ts`. Source: Kevin (branch docs/tech-debt-checkpoint-nothing-to-fork, commit
 6d8053c, not merged), 2026-10-23. Worth fixing when: TODO.
 
+## hook-indexing-path-on-windows
+
+**The plugin's hooks index no conversations on Windows**
+
+`projectSessionLogPath()` in `plugin/hooks/scripts/hooks-lib.ts` builds Claude Code's log folder name by replacing `/`
+in the working directory with `-`. A Windows path has `\` and a drive colon, so the hook posts a folder that doesn't
+exist. The server finds no files there and reports no error, so nothing shows. Found by reading the code.
+
+**Why it waits.** Found by the review of a docs-only change.
+
+Concerns `plugin/hooks/scripts/hooks-lib.ts`. Source: layout review 2026-12-23. Worth fixing when: together with
+`session-start-hook-matcher` (suggested).
+
 ## knn-vector-cache
 
 **In-memory vector cache for brute-force KNN**
 
-`knnSearch()` in `sqlite-utils.ts` does a full `SELECT id, vector FROM table` on every unscoped search (a
-project-scoped one reads only the project's rows, and `exact` mode skips it). For a personal memory system (<10K
-records, ~15MB) this is acceptable, but a write-through `Map<string, Float32Array>` cache invalidated on
-insert/update/delete would eliminate repeated I/O and allocation. Becomes more important as memory count grows.
+`knnSearchWithStats()` in `sqlite-utils.ts` does a full `SELECT id, vector FROM table` on every unscoped search, once
+for memories and once for conversation history when it is on (a project-scoped search reads only the project's rows;
+`exact` mode skips the memories scan, not the history one). For a personal memory system (<10K records, ~15MB) this is
+acceptable, but a write-through `Map<string, Float32Array>` cache invalidated on insert/update/delete would eliminate
+repeated I/O and allocation. Becomes more important as memory count grows.
 
 **Why it waits.** At personal scale the full scan is acceptable.
 
@@ -97,10 +112,10 @@ feature done: "when a `decision` or `error` memory is stored, ANN search finds s
 and creates candidate `inferred` edges above a configurable threshold." The pieces around it exist (the `inferred`
 provenance, `lineage_confirm`, `lineage_reject`, `lineage_stats`), but `server/core/graph.service.ts` creates only
 `explicit` edges, so `lineage_confirm` has no use yet. Neither tool checks an edge's provenance or category:
-`lineage_reject` deletes any edge, which makes it the way to remove a wrong `lineage_link`.
+`lineage_reject` deletes any edge, as `unlink_entities` does.
 
-**Why it waits.** Found by the docs migration. Either build the inference, or drop `lineage_confirm` (a MAJOR change to
-the MCP surface) and keep a way to delete an edge.
+**Why it waits.** Found by the docs migration. Either build the inference, or drop the two tools (a MAJOR change to
+the MCP surface); `unlink_entities` still deletes a wrong link.
 
 Concerns `server/core/graph.service.ts`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
 
@@ -146,9 +161,9 @@ mode enables the full stack (HTTP server, conversation indexing, waypoint system
 simplify the setup for users who just want semantic memory without the Claude Code integration surface, and make the
 codebase boundary between core memory and integration features more explicit.
 
-Part of the split exists since that was written: HTTP is off unless `--plugin` or the transport mode asks for it, and
-history indexing is off without `--enable-history`. The tool list is still one set, with waypoints and history always
-in it.
+Part of the split exists since that was written: HTTP is off without `--plugin` (the config also has a transport mode,
+but no flag sets it), and history indexing is off without `--enable-history`. The tool list is still one set, with
+waypoints and history always in it.
 
 (`cc-plugins` was the plugin's earlier home; the plugin now lives in `plugin/` and is listed in the
 `aeriondyseti-plugins` marketplace.)
@@ -233,10 +248,12 @@ fixing when: TODO.
 `plugin/hooks/hooks.json` registers `session-start.ts` with the matcher `start`. Claude Code's hooks docs name the
 SessionStart sources `startup`, `resume`, `clear`, `compact` and `fork`, and compare a matcher made only of letters as
 an exact string, so `start` matches none of them. The mod in `plugin/hooks/mods/index.ts` tests for `startup`, but it
-only wraps what this hook loads. If so, a new session gets no waypoint and no conversation indexing; `/clear` works.
+only wraps what this hook loads. If so, a new session gets no waypoint and no conversation indexing; `/clear` does
+load the waypoint.
 
 **Why it waits.** Found by the review of a docs-only change. It rests on the docs and on local transcripts without a
-new-session record from this hook; check it in a real session first. The likely fix is the matcher `startup`.
+new-session record from this hook; check it in a real session first. The likely fix is the matcher `startup`; on
+Windows, indexing also needs `hook-indexing-path-on-windows`.
 
 Concerns `plugin/hooks/hooks.json`. Source: layout review 2026-12-23. Worth fixing when: now, if a real session
 confirms it (suggested).
@@ -271,12 +288,25 @@ Concerns `&1`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
 
 **System graph types can be changed, although they were designed as read-only**
 
-`server/core/graph.service.ts` refuses to delete a system type, but `updateEntityType` and `updateEdgeType` don't check
-for one. `update_edge_type` on `caused` can move it out of the lineage category, and `lineage_link` then rejects it.
+`server/core/graph.service.ts` refuses to delete a system type, but `updateEntityType` and `updateEdgeType` don't
+check for one. Through the tools, a caller can rewrite a system type's description and its source and target type
+lists, and an entity type's default properties and importance bonus. The tools can't change an edge type's category.
 
 **Why it waits.** Found by the review of a docs-only change.
 
 Concerns `server/core/graph.service.ts`. Source: layout review 2026-12-23. Worth fixing when: TODO.
+
+## update-entity-replaces-properties
+
+**`update_entity` replaces all properties, although it says it patches them**
+
+The tool's description says "Patch", as its design did, but `server/core/graph.service.ts` writes the properties it is
+given as the whole value. Updating `{a: 1, b: 2}` with `{b: 3}` loses `a`.
+
+**Why it waits.** Found by the review of a docs-only change, by reading the code.
+
+Concerns `server/core/graph.service.ts` and `server/transports/mcp/tools.ts`. Source: layout review 2026-12-23. Worth
+fixing when: TODO.
 
 ## warmup-does-nothing-on-windows
 

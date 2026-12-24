@@ -100,8 +100,9 @@ All edges live in one table, `graph_edges`, with a namespace on each end (`sourc
   `source_ref`, and `credibility` (0–1). The columns exist, but the server always writes `agent`, no reference and
   0.8: no tool sets them or filters on them.
 - **Edge provenance:** `inferred`, `confirmed` or `explicit`; `lineage_confirm` promotes an inferred lineage edge and
-  `lineage_reject` deletes one. The server itself creates only explicit edges today: the original design's automatic
-  inference of lineage edges was not built.
+  `lineage_reject` deletes one, though neither checks the edge's provenance or category, so both act on any edge id.
+  The server itself creates only explicit edges today: the original design's automatic inference of lineage edges was
+  not built.
 
 ## What is built
 

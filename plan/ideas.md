@@ -18,16 +18,17 @@ Raised by Kevin, 2026-03-11. Worth doing when: TODO.
 **Evaluate larger and code-specific embedding models**
 
 The rest of the old roadmap's feature 30 ("Embedding Model Evaluation & Search Quality Investigation", listed as an
-ongoing investigation). Already done, in 3.1.0: the fusion constant was retuned, a cross-encoder reranker was
-added, and `EmbeddingsService` gained model profiles; the 384-d candidates evaluated (snowflake-arctic-embed-xs/-s,
-bge-small-en-v1.5) did not clearly beat `Xenova/all-MiniLM-L6-v2`, so the default stayed.
+ongoing investigation). Already done, in 3.1.0: the fusion constant was retuned, a cross-encoder reranker was added,
+and `EmbeddingsService` gained model profiles; the 384-d candidates evaluated (snowflake-arctic-embed-xs/-s,
+bge-small-en-v1.5) did not clearly beat `Xenova/all-MiniLM-L6-v2`, so the default stayed. Before that, on 2026-03-27,
+nomic-embed-text-v1.5 (768-d) gained 8% MRR on ConvoMem but was turned down for its cost: 30 s to warm up and 15 ms
+per embedding, against 0.17 s and 1.3 ms (`tests/benchmark/model-compare.ts`).
 
 Not yet evaluated: two more 384-d models (all-MiniLM-L12-v2, a drop-in swap, and gte-small), newer local models with
-ONNX weights, higher-dimension models (all-mpnet-base-v2 at 768-d, bge-base-en, gte-base, nomic-embed-text
-v1/v1.5) and code-specific embedding models. The weight balance between keyword and vector search is also still open.
-Criteria from the original note: retrieval benchmarks, model size
-(download and memory), speed relative to MiniLM-L6, performance on code and developer content, and ONNX
-availability.
+ONNX weights, higher-dimension models (all-mpnet-base-v2 at 768-d, bge-base-en, gte-base, nomic-embed-text v1) and
+code-specific embedding models. The weight balance between keyword and vector search is also still open. Criteria from
+the original note: retrieval benchmarks, model size (download and memory), speed relative to MiniLM-L6, performance on
+code and developer content, and ONNX availability.
 
 Migration concern: changing dimensions means re-embedding every stored memory (a background re-embedding migration
 in `server/core/migrations.ts`) and recalibrating the similarity thresholds, so a same-dimension winner is
@@ -59,9 +60,10 @@ The old roadmap marked the knowledge graph (feature 19) done, but these parts of
 - `source_type`, `source_ref` and `credibility` set by the caller, and filtering by credibility. The columns exist,
   but `server/core/graph.service.ts` always writes `agent`, no reference and 0.8.
 - An `entity_id` filter on `search_memories`.
-- A `memory_type` filter on `get_entity_memories`.
+- A `memory_type` filter on `get_entity_memories`, and its results ordered by relevance.
+- Linked memories returned with an entity by `get_entity`, on request.
 
-Raised by Kevin, in the old roadmap. Worth doing when: TODO.
+Raised by Kevin, 2026-03-03. Worth doing when: TODO.
 
 ## import-file-memories-on-first-run
 

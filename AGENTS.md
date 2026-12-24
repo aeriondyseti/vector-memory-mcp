@@ -99,7 +99,7 @@ Code:
 - **Style:** files kebab-case (`memory.service.ts`); classes PascalCase; functions and methods camelCase; constants
   SCREAMING_SNAKE_CASE (object dictionaries used as namespaces, such as `ansi`, stay camelCase). Relative imports
   carry no `.js` extension (Bundler resolution); `import type` for type-only imports. No JSDoc: TypeScript types serve
-  as documentation, and short `//` comments say why. No `console.log` except server startup messages. No linter or
+  as documentation, and short comments say why. No `console.log` except server startup messages. No linter or
   formatter is run; follow the existing patterns.
 
 Versions and releases:
@@ -142,8 +142,9 @@ Versions and releases:
   (`feat/<slug>`, `fix/<slug>`, `docs/<slug>`, `chore/<slug>`); the branch is the claim. Releases use
   `release/<X.Y.Z>` branches.
 - Container layout: the repo's folder holds the bare repository, the trunk's worktree `main/` and one worktree per
-  branch in progress, named like its branch. Never a worktree inside a checkout (`.claude/worktrees/` is gitignored
-  in case a harness makes one).
+  branch in progress, named like its branch without the `<type>/` prefix (`chore/staged-layout` is in
+  `staged-layout/`). Never a worktree inside a checkout (`.claude/worktrees/` is gitignored in case a harness makes
+  one).
 - Integration: a pull request merged with a merge commit; never squash (a squash would leave the tagged release
   commit off `main`). The merge commit's body carries the review. One merge into the trunk at a time; CI runs the
   installs, typecheck and tests on every PR and on `main` after the merge. Releases tag before the merge:
