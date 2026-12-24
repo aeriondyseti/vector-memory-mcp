@@ -4,7 +4,7 @@
  * plugin's hook-kit dependency. Runs as npm's `version` lifecycle hook (pre-
  * releases), so everything it writes is staged into the commit that
  * `npm version` creates; before a stable release, run it on its own to
- * refresh hook-kit, then release with plugin-kit (see CLAUDE.md).
+ * refresh hook-kit, then release with plugin-kit (see AGENTS.md).
  *
  * Usage:
  *   bun scripts/sync-version.ts              # reads version from package.json

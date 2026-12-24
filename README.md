@@ -277,7 +277,7 @@ bun run dev       # Watch mode
 bun run typecheck # Type checking
 ```
 
-See [CHANGELOG.md](CHANGELOG.md) for release history and [ROADMAP.md](ROADMAP.md) for planned features.
+See [CHANGELOG.md](CHANGELOG.md) for release history and [plan/ideas.md](plan/ideas.md) for ideas under consideration.
 
 ---
 
