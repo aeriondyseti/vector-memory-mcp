@@ -30,7 +30,8 @@
  * background session does this at its first prompt, and only while someone
  * has it open. A new session with nobody there (-p and the SDK too) starts
  * fresh, whatever the option says; so does a /clear in a background session
- * nobody has open. The SDK's /clear loads it.
+ * nobody has open, unless a waypoint was saved at it. The SDK's /clear loads
+ * it, except under `never`.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After
@@ -280,34 +281,39 @@ let isOfferPending = false;
 // Opening a session may lag this much behind the prompt it was dispatched with.
 const OPENING_GRACE_MS = 250;
 
-// The Claude Code version that last wrote `unwatched`, kept across sessions. A
-// session reopened after a stop is watched from its start, so it can't show by
-// itself that a missing field means "watched" and not that an update dropped it.
-const UNWATCHED_SEEN_IN = "unwatchedSeenIn";
-
 async function readSessionFile($: EngineInterface): Promise<SessionPresence | { kind: "unknown" }> {
   try {
     const { CLAUDE_PID } = await $.process.hookEnv();
     const { transcriptPath } = await $.session.info();
     const path = CLAUDE_PID === undefined ? null : sessionFilePath(transcriptPath, CLAUDE_PID);
-    if (path === null) return { kind: "unknown" };
-    const presence = parseSessionFile(await $.fs.read(path));
-    if (presence.kind !== "background") return presence;
-
-    const { version } = await $.session.version();
-    const isSeenHere = (await $.store.get(UNWATCHED_SEEN_IN)) === version;
-    if (presence.isWatched) return isSeenHere ? presence : { kind: "unknown" };
-    if (!isSeenHere) await $.store.set(UNWATCHED_SEEN_IN, version);
-    return presence;
+    return path === null ? { kind: "unknown" } : parseSessionFile(await $.fs.read(path));
   } catch (err) {
     $.ui.log(`${LABEL}: session file not read: ${errorMessage(err)}`, { to: "debug" });
     return { kind: "unknown" };
   }
 }
 
+// Whether a missing `unwatched` means "watched" and not that an update dropped the
+// field. A session reopened after a stop is watched from its start and can't show
+// that itself, so each Claude Code version seen to write the field is remembered
+// across sessions. By version, because older sessions run on after an update.
+async function confirmWatched($: EngineInterface, isWatched: boolean): Promise<boolean> {
+  try {
+    const { version } = await $.session.version();
+    const key = `writesUnwatched:${version}`;
+    const isKnown = (await $.store.get(key)) === true;
+    if (!isWatched && !isKnown) await $.store.set(key, true);
+    return isWatched && isKnown;
+  } catch (err) {
+    $.ui.log(`${LABEL}: can't tell whether the session is open: ${errorMessage(err)}`, { to: "debug" });
+    return false;
+  }
+}
+
 async function sessionPresence($: EngineInterface): Promise<SessionPresence> {
   const read = await readSessionFile($);
-  if (read.kind !== "unknown") return read;
+  if (read.kind === "interactive") return read;
+  if (read.kind === "background") return { kind: "background", isWatched: await confirmWatched($, read.isWatched) };
   // Documented as set in each background session; its shells' children inherit it.
   const isBackground = Boolean(await $.env.get("CLAUDE_JOB_DIR"));
   return isBackground ? { kind: "background", isWatched: false } : { kind: "interactive" };

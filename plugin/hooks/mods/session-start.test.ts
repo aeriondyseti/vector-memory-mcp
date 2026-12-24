@@ -20,19 +20,22 @@ const SAVED_WAYPOINT = "# Waypoint - /repo\n**Date:** 2026-10-06 11:00 | **Branc
 interface Session {
   file: { kind: string; unwatched?: true } | null;
   env: Record<string, string>;
-  /** The Claude Code version that wrote `unwatched` before; `null` when none did. */
-  seenIn: string | null;
-  /** What happens while the first prompt waits for the session to be opened. */
+  // The running Claude Code version; `null` when it can't be read.
+  version: string | null;
+  // The Claude Code versions seen to write `unwatched`.
+  seenIn: string[];
+  // What happens while the first prompt waits for the session to be opened.
   onSleep: () => void;
 }
 
 const VERSION = "2.1.358";
 const JOB_ENV = { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" };
-const terminal = (): Session => ({ file: { kind: "interactive" }, env: {}, seenIn: null, onSleep: () => {} });
+const terminal = (): Session => ({ file: { kind: "interactive" }, env: {}, version: VERSION, seenIn: [], onSleep: () => {} });
 const background = (): Session => ({
   file: { kind: "bg", unwatched: true },
   env: JOB_ENV,
-  seenIn: null,
+  version: VERSION,
+  seenIn: [],
   onSleep: () => {},
 });
 
@@ -68,8 +71,11 @@ function harness(
 
   on("classic.SessionStart", () => ({ additionalContext: context }));
   mock.env(on, session.env);
-  mock.store(on, session.seenIn === null ? {} : { unwatchedSeenIn: session.seenIn });
-  on("session.version", () => ({ value: { version: VERSION } }));
+  mock.store(on, Object.fromEntries(session.seenIn.map((version) => [`writesUnwatched:${version}`, true])));
+  on("session.version", () => {
+    if (session.version === null) throw new Error("no version");
+    return { value: { version: session.version } };
+  });
   on("process.hookEnv", () => ({ value: { CLAUDE_PID: "42" } }));
   on("session.info", () => ({ value: { transcriptPath: "/home/u/.claude/projects/-repo/abc.jsonl" } }));
   on("fs.read", (_$, e) => {
@@ -203,7 +209,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("asks after a /clear in a background session that was open from its start (reopened)", async ($, on) => {
-    const h = harness(on, { ...background(), file: { kind: "bg" }, seenIn: VERSION }, { answers: [ANSWER.load] });
+    const h = harness(on, { ...background(), file: { kind: "bg" }, seenIn: [VERSION, "2.1.400"] }, { answers: [ANSWER.load] });
 
     await $.classic.SessionStart({ source: "resume" });
     await $.classic.SessionStart({ source: "clear" });
@@ -375,7 +381,16 @@ describe("a new background session's first prompt", () => {
   });
 
   test("never asks when this Claude Code hasn't been seen to write `unwatched`", async ($, on) => {
-    const h = harness(on, { ...background(), file: { kind: "bg" }, seenIn: "2.1.300" });
+    const h = harness(on, { ...background(), file: { kind: "bg" }, seenIn: ["2.1.300"] });
+
+    await $.classic.SessionStart({ source: "startup" });
+    await $.prompt.submit({ text: "Do the thing." });
+
+    expect(h.asked).toEqual([]);
+  });
+
+  test("never asks when what was seen before can't be read", async ($, on) => {
+    const h = harness(on, { ...background(), file: { kind: "bg" }, seenIn: [VERSION], env: {}, version: null });
 
     await $.classic.SessionStart({ source: "startup" });
     await $.prompt.submit({ text: "Do the thing." });

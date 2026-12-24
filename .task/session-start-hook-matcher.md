@@ -95,7 +95,7 @@ Round 3: reviewed 2df6bcd (ask only while someone has the session open), fixes i
 R1, R2, one verifier.
 
 E1, E3 confirmed  index.ts: after a reload, an open background session counted as unattended; the author's live run
-   showed the same for a reopened one. The version that writes `unwatched` is now kept across sessions. Left: a reload
+   showed the same for a reopened one. The versions that write `unwatched` are now kept across sessions. Left: a reload
    between a session's start and its first prompt loses the offer, and it starts fresh.
 E2 unconfirmed   index.ts: a prompt during the start hook might flip its decision. A local copy now rules it out.
 E4 unconfirmed   a person attached only from a phone or an app may count as nobody. Dropped; nobody has checked it.
@@ -106,6 +106,8 @@ E10 confirmed    this file said the question hadn't been seen live. Removed.
 E13 confirmed    new JSDoc blocks. Now line comments.
 E14 confirmed    presence.ts: an oddly typed `unwatched` read as watched. Now unknown.
 E18 confirmed    test helpers gained defaults. Now required.
+Fix check at 88a457d: all resolved. It found that keeping only the last version would misjudge a session that runs on
+after an update; the plugin now keeps every version, fixed in the commit after it, with four wording points.
 
 ## How Claude Code marks a watched session (2.1.358, seen 2026-12-24)
 
@@ -119,8 +121,8 @@ loaded; Enter didn't ask and started fresh; a terminal session asked at its star
 Terminal at 2df6bcd: a terminal session asked, loaded and answered from the waypoint; Ctrl+Enter asked, and "Start fresh"
 kept it out; Enter didn't ask; a /clear in that session, opened later, asked.
 
-A session that was stopped and is opened again is watched from its start, so the plugin keeps (in its own store) the
-Claude Code version that last wrote `unwatched`, and trusts a missing field only in that version.
+A session that was stopped and is opened again is watched from its start, so the plugin keeps (in its own store) each
+Claude Code version seen to write `unwatched`, and trusts a missing field only in those.
 
 ## What is left
 

@@ -151,8 +151,8 @@ When:
   background session is asked at its first prompt instead, and only if you
   have it open then (Ctrl+Enter in the agents view). After `/clear`, a
   background session is asked at once, if you have it open. Otherwise it
-  starts fresh, whatever `loadCheckpoint` says, as a new `-p` or SDK session
-  always does.
+  starts fresh, whatever `loadCheckpoint` says (unless `/clear` has just saved
+  a waypoint), as a new `-p` or SDK session always does.
 
 If drafting or saving fails, `/compact` and `/clear` ask whether to continue
 anyway; an auto-compaction proceeds unchanged. A waypoint is still saved when
