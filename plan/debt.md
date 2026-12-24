@@ -182,12 +182,12 @@ deterministic per-project IDs (SHA-256 of project name). Each project gets its o
 a single global slot (`UUID_ZERO`). The legacy no-project path still reads/writes `UUID_ZERO` for backwards
 compatibility. This feature is experimental and may be removed or redesigned."
 
-Since 3.0.0 every project shares one global store, and the repo's rules say waypoints are keyed per project
-(`wp:<sha256 of normalized path>`) with deliberately no global `UUID_ZERO` copy, because a shared slot would be
-last-writer-wins across projects. The plugin's waypoint loading and its automatic checkpoints use waypoints, which in
-the shared store are kept apart only by these per-project keys. So the label and the code disagree: Kevin needs to say
-whether per-project waypoints are kept (then a decision record states it, and the label goes) or still open to
-removal.
+Since 3.0.0 every project shares one global store, and the repo's rules say waypoints are keyed per project (`wp:` and
+the first 32 hex characters of the SHA-256 of `waypoint:` plus the lowercased normalized path) with deliberately no
+global `UUID_ZERO` copy, because a shared slot would be last-writer-wins across projects. The plugin's waypoint
+loading and its automatic checkpoints use waypoints, which in the shared store are kept apart only by these
+per-project keys. So the label and the code disagree: Kevin needs to say whether per-project waypoints are kept (then
+a decision record states it, and the label goes) or still open to removal.
 
 The no-project path still uses `UUID_ZERO`, and `getWaypoint` still falls back to a pre-migration `UUID_ZERO` copy
 when its project matches.

@@ -24,15 +24,16 @@ bge-small-en-v1.5) did not clearly beat `Xenova/all-MiniLM-L6-v2`, so the defaul
 nomic-embed-text-v1.5 (768-d) gained 8% MRR on ConvoMem but was turned down for its cost: 30 s to warm up and 15 ms
 per embedding, against 0.17 s and 1.3 ms (`tests/benchmark/model-compare.ts`).
 
-Not yet evaluated: two more 384-d models (all-MiniLM-L12-v2, a drop-in swap, and gte-small), newer local models with
-ONNX weights, higher-dimension models (all-mpnet-base-v2 at 768-d, bge-base-en, gte-base, nomic-embed-text v1) and
-code-specific embedding models. The weight balance between keyword and vector search is also still open. Criteria from
-the original note: retrieval benchmarks, model size (download and memory), speed relative to MiniLM-L6, performance on
-code and developer content, and ONNX availability.
+Not yet evaluated: two more 384-d models (all-MiniLM-L12-v2 and gte-small), newer local models with ONNX weights,
+higher-dimension models (all-mpnet-base-v2 at 768-d, bge-base-en, gte-base, nomic-embed-text v1) and code-specific
+embedding models. The weight balance between keyword and vector search is also still open. Criteria from the original
+note: retrieval benchmarks, model size (download and memory), speed relative to MiniLM-L6, performance on code and
+developer content, and ONNX availability.
 
-Migration concern: changing dimensions means re-embedding every stored memory (a background re-embedding migration
-in `server/core/migrations.ts`) and recalibrating the similarity thresholds, so a same-dimension winner is
-preferred.
+Migration concern: any change of model, even at the same dimensions, means re-embedding everything stored, because
+vectors from two models can't be compared. `backfillVectors` in `server/core/migrations.ts` skips rows that already
+have a vector, so the change needs a migration of its own, and the similarity thresholds need recalibrating. The old
+roadmap preferred a 384-d winner.
 
 Raised by Kevin, 2026-03-26. Worth doing when: TODO.
 

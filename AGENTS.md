@@ -79,8 +79,9 @@ Code:
 - **Project filters are pre-filters.** `search_memories` defaults to `scope: "all"` (current project boosted);
   `scope: "project"` restricts to the repo. Project filters go into KNN and FTS candidate selection: never
   post-filter a global top-K.
-- **Waypoints are keyed per project** (`wp:<sha256 of normalized path>`), with deliberately no global `UUID_ZERO`
-  copy: in a shared database it would be last-writer-wins across projects.
+- **Waypoints are keyed per project** (`wp:` and the first 32 hex characters of the SHA-256 of `waypoint:` plus the
+  lowercased normalized path), with deliberately no global `UUID_ZERO` copy: in a shared database it would be
+  last-writer-wins across projects.
 - **Multi-process safety.** `busy_timeout` is set before the WAL switch; the legacy vec0 cleanup runs only behind a
   read-only probe and an exclusive lock; non-idempotent migrations are gated by `PRAGMA user_version` inside
   `BEGIN IMMEDIATE`.
