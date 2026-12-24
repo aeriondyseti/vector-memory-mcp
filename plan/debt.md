@@ -316,9 +316,9 @@ Concerns `indexAndLoadWaypoint()` and `withHookTimeout()` in `plugin/hooks/scrip
 even with nobody attached: a new one stopped at the load question until `session-start-hook-matcher` changed that. The
 compaction question uses the same sign, so a long background task may stop there. Found by reading the code; not seen.
 
-**Why it waits.** It was there before the change whose review found it, and needs its own rule: someone may be attached
-by the time a session compacts. Claude Code's `CLAUDE_CODE_SESSION_ATTENDED` may tell, but its documentation wasn't
-found.
+**Why it waits.** It was there before the change whose review found it, and needs its own rule. No signal was found that
+says whether someone has a background session open: `CLAUDE_CODE_SESSION_ATTENDED` stayed `0` in one that Kevin had open.
+Treating every background session as unattended would stop the wait, but then nobody is asked in an open one either.
 
 Concerns `plugin/hooks/mods/index.ts`. Source: review 2026-12-24. Worth fixing when: now, if a background session is
 seen waiting there (suggested).

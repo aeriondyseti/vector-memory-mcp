@@ -527,7 +527,7 @@ export async function indexAndLoadWaypoint(label: string): Promise<void> {
   userLines.push({
     icon: icon.check,
     iconColor: ansi.green,
-    text: `Waypoint loaded ${ansi.dim}(${age})${ansi.reset}`,
+    text: `Waypoint found ${ansi.dim}(${age})${ansi.reset}`,
   });
 
   const detailParts: string[] = [];

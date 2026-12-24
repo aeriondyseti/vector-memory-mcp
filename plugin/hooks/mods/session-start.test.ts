@@ -155,6 +155,15 @@ describe("loading at session start (ask)", () => {
     expect(started.additionalContext).toEqual([OTHER_CONTEXT]);
   });
 
+  test("loads without asking after a /clear with nobody to ask (SDK)", async ($, on) => {
+    const h = harness(on, FOREGROUND, { surfaces: [] });
+
+    const started = await $.classic.SessionStart({ source: "clear" });
+
+    expect(h.asked).toEqual([]);
+    expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
+  });
+
   test("does not ask again for a waypoint just saved at /clear", async ($, on) => {
     const h = harness(on, FOREGROUND, { answers: [ANSWER.save] });
 

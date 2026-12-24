@@ -260,13 +260,14 @@ let loadCheckpointMode: CheckpointMode = "ask";
 /** A waypoint was saved at the /clear now running: the session it starts loads it unasked. */
 let isSavedAtClear = false;
 
-// A background session draws a terminal even when nobody is looking at it, so its
-// start counts as nobody there. After a /clear, usually typed by someone, it
-// doesn't. A session started from a background session's shell inherits
-// CLAUDE_JOB_DIR, so it counts as a background session too.
-async function hasPersonAtStart($: EngineInterface, source: "startup" | "clear"): Promise<boolean> {
-  if (source === "startup" && (await $.env.get("CLAUDE_JOB_DIR"))) return false;
-  return (await $.session.surfaces()).length > 0;
+// A new background session, -p or SDK session: a task of its own, not a
+// continuation. CLAUDE_JOB_DIR says how a session was created, not whether
+// someone has it open; a session started from a background session's shell
+// inherits it, so it counts too.
+async function isUnattendedStart($: EngineInterface, source: "startup" | "clear"): Promise<boolean> {
+  if (source !== "startup") return false;
+  if (await $.env.get("CLAUDE_JOB_DIR")) return true;
+  return (await $.session.surfaces()).length === 0;
 }
 
 /** After the classic SessionStart hooks: keep or drop the waypoint they loaded. */
@@ -280,11 +281,11 @@ const chooseWaypointAtStart: Hook<"classic.SessionStart"> = async ($, e, next) =
   const at = findWaypointContext(context);
   if (at < 0 || wasSavedAtClear) return started;
 
-  // With nobody there (a new background session, -p, SDK) the work is a task of
-  // its own: it starts fresh, under `always` too.
-  if (await hasPersonAtStart($, e.source)) {
+  if (loadCheckpointMode !== "never" && !(await isUnattendedStart($, e.source))) {
     if (loadCheckpointMode === "always") return started;
-    if (loadCheckpointMode === "ask" && (await askToLoad($, context[at] ?? ""))) return started;
+    // Nobody to ask after a /clear (SDK): load it.
+    const canAsk = (await $.session.surfaces()).length > 0;
+    if (!canAsk || (await askToLoad($, context[at] ?? ""))) return started;
   }
 
   $.ui.toast("Vector Memory: waypoint not loaded — starting fresh");
