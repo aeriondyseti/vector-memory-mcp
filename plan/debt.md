@@ -115,7 +115,8 @@ provenance, `lineage_confirm`, `lineage_reject`, `lineage_stats`), but `server/c
 `lineage_reject` deletes any edge, as `unlink_entities` does.
 
 **Why it waits.** Found by the docs migration. Either build the inference, or drop the two tools (a MAJOR change to
-the MCP surface); `unlink_entities` still deletes a wrong link.
+the MCP surface); `unlink_entities` still deletes a wrong link. All three need an edge id, which no tool prints today
+(`formatEdge` in `server/transports/mcp/handlers.ts` leaves it out).
 
 Concerns `server/core/graph.service.ts`. Source: docs migration 2026-11-03. Worth fixing when: TODO.
 
