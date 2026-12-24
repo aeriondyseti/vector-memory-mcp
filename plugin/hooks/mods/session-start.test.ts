@@ -128,22 +128,22 @@ describe("loading at session start (ask)", () => {
     expect(h.asked).toEqual([]);
   });
 
-  test("loads without asking when nobody is there (-p, SDK)", async ($, on) => {
+  test("starts fresh without asking when nobody is there (-p, SDK)", async ($, on) => {
     const h = harness(on, FOREGROUND, { surfaces: [] });
 
     const started = await $.classic.SessionStart({ source: "startup" });
 
     expect(h.asked).toEqual([]);
-    expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
+    expect(started.additionalContext).toEqual([OTHER_CONTEXT]);
   });
 
-  test("loads without asking in a new background session", async ($, on) => {
+  test("starts fresh without asking in a new background session", async ($, on) => {
     const h = harness(on, BACKGROUND);
 
     const started = await $.classic.SessionStart({ source: "startup" });
 
     expect(h.asked).toEqual([]);
-    expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
+    expect(started.additionalContext).toEqual([OTHER_CONTEXT]);
   });
 
   test("asks after a /clear in a background session", async ($, on) => {
@@ -194,6 +194,24 @@ describe("loading at session start (other modes)", () => {
 
     expect(h.asked).toEqual([]);
     expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
+  });
+
+  test("always: a new background session still starts fresh", { options: { loadCheckpoint: "always" } }, async ($, on) => {
+    const h = harness(on, BACKGROUND);
+
+    const started = await $.classic.SessionStart({ source: "startup" });
+
+    expect(h.asked).toEqual([]);
+    expect(started.additionalContext).toEqual([OTHER_CONTEXT]);
+  });
+
+  test("always: -p still starts fresh", { options: { loadCheckpoint: "always" } }, async ($, on) => {
+    const h = harness(on, FOREGROUND, { surfaces: [] });
+
+    const started = await $.classic.SessionStart({ source: "startup" });
+
+    expect(h.asked).toEqual([]);
+    expect(started.additionalContext).toEqual([OTHER_CONTEXT]);
   });
 
   test("never: drops the waypoint without asking", { options: { loadCheckpoint: "never" } }, async ($, on) => {

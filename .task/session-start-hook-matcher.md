@@ -11,6 +11,8 @@ A new Claude Code session gets the project's waypoint, as the README says. This 
 
 - 2026-12-24: test the session-start hook in a new session and, if the test confirms the cause, change its matcher to
   `startup` on a new branch. No push or pull request without his word.
+- 2026-12-24: "A new background session (and claude -p) should assume we want a fresh start and never load the
+  waypoint".
 
 ## Out of scope
 
@@ -19,13 +21,13 @@ A new Claude Code session gets the project's waypoint, as the README says. This 
 ## Choices made here
 
 - `runHook` is awaited at the top level in both hook scripts. Without it the matcher fix has no effect on Bun 1.4.5.
-- A new background session loads the waypoint without asking, as `-p` already does. Otherwise the question stops it
-  before its task. The sign is `CLAUDE_JOB_DIR`, which Claude Code documents as set in each background session.
-  `/clear` still asks there, because a person typed it.
+- "Never" holds under `loadCheckpoint: always` too. The SDK follows the same rule, because the mod can't tell it from
+  `-p`. A `/clear` in a background session still asks.
+- The sign of a background session is `CLAUDE_JOB_DIR`, which Claude Code documents as set in each one.
 
 ## Done when
 
-- [x] a new session loads the waypoint, seen in a real session
+- [ ] a new session at a terminal loads the waypoint, seen in a real session
 - [x] a new background session does its task without waiting for an answer, seen in a real session
 - [x] review complete; every confirmed finding fixed, or raised as debt with the reason
 - [ ] full check green

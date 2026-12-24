@@ -25,8 +25,8 @@
  * latest waypoint as context; this wraps them, per the `loadCheckpoint`
  * option: `ask` puts loading it to the person (and drops it on "Start
  * fresh"), `always` keeps it, `never` drops it. A waypoint the person chose
- * to save at the /clear just run is loaded without asking again. Under
- * `ask`, a new background session, `-p` and the SDK load it unasked.
+ * to save at the /clear just run is loaded without asking again. A new
+ * background session, `-p` and the SDK start fresh, whatever the option says.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After
@@ -260,17 +260,17 @@ let loadCheckpointMode: CheckpointMode = "ask";
 /** A waypoint was saved at the /clear now running: the session it starts loads it unasked. */
 let isSavedAtClear = false;
 
-// A background session draws a terminal even when nobody is looking at it, so a
-// question would stop a new one before its first prompt. After a /clear, usually
-// typed by someone, it still asks. A session started from a background session's
-// shell inherits CLAUDE_JOB_DIR, so it loads the waypoint unasked too.
+// A background session draws a terminal even when nobody is looking at it, so its
+// start counts as nobody there. After a /clear, usually typed by someone, it
+// doesn't. A session started from a background session's shell inherits
+// CLAUDE_JOB_DIR, so it counts as a background session too.
 async function hasPersonAtStart($: EngineInterface, source: "startup" | "clear"): Promise<boolean> {
   if (source === "startup" && (await $.env.get("CLAUDE_JOB_DIR"))) return false;
   return (await $.session.surfaces()).length > 0;
 }
 
 /** After the classic SessionStart hooks: keep or drop the waypoint they loaded. */
-const askBeforeLoad: Hook<"classic.SessionStart"> = async ($, e, next) => {
+const chooseWaypointAtStart: Hook<"classic.SessionStart"> = async ($, e, next) => {
   const started = await next(e);
   const wasSavedAtClear = isSavedAtClear;
   isSavedAtClear = false;
@@ -278,12 +278,13 @@ const askBeforeLoad: Hook<"classic.SessionStart"> = async ($, e, next) => {
   if (e.source !== "startup" && e.source !== "clear") return started;
   const context = started.additionalContext ?? [];
   const at = findWaypointContext(context);
-  if (at < 0 || loadCheckpointMode === "always" || wasSavedAtClear) return started;
+  if (at < 0 || wasSavedAtClear) return started;
 
-  // Nobody to ask (-p, SDK, a new background session): load it.
-  if (loadCheckpointMode === "ask") {
-    const hasPerson = await hasPersonAtStart($, e.source);
-    if (!hasPerson || (await askToLoad($, context[at] ?? ""))) return started;
+  // With nobody there (a new background session, -p, SDK) the work is a task of
+  // its own: it starts fresh, under `always` too.
+  if (await hasPersonAtStart($, e.source)) {
+    if (loadCheckpointMode === "always") return started;
+    if (loadCheckpointMode === "ask" && (await askToLoad($, context[at] ?? ""))) return started;
   }
 
   $.ui.toast("Vector Memory: waypoint not loaded — starting fresh");
@@ -525,10 +526,8 @@ export const register: Register = (on, options) => {
 
   // ── Session start and after /clear ────────────────────────────────
   loadCheckpointMode = checkpointMode(options.loadCheckpoint);
-  if (loadCheckpointMode !== "always") {
-    // On failure, the start goes on as the classic hooks left it.
-    on("classic.SessionStart", askBeforeLoad).catch(($, e, next) => next(e));
-  }
+  // On failure, the start goes on as the classic hooks left it.
+  on("classic.SessionStart", chooseWaypointAtStart).catch(($, e, next) => next(e));
 
   // ── /clear and /exit ──────────────────────────────────────────────
   exitCheckpointMode = checkpointMode(options.exitCheckpoint);
