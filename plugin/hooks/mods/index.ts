@@ -124,6 +124,8 @@ interface Saved {
   server: string | null;
   /** The waypoint (or, for memories only, the memories) was stored. */
   saved: boolean;
+  // The stored waypoint's summary, to know it by; null when none was stored.
+  summary: string | null;
   /** Memories stored with it. */
   memoryCount: number;
 }
@@ -139,7 +141,7 @@ async function saveCheckpoint(
   { memoriesOnly = false, notes }: { memoriesOnly?: boolean; notes?: string } = {}
 ): Promise<Saved> {
   let server: string | null = null;
-  const failed = () => ({ server, saved: false, memoryCount: 0 });
+  const failed = () => ({ server, saved: false, summary: null, memoryCount: 0 });
   $.ui.status(memoriesOnly ? "Saving memories…" : "Saving waypoint…");
   try {
     server = await connectServer($);
@@ -161,14 +163,14 @@ async function saveCheckpoint(
 
     const ids = await storeMemories($, server, memories ?? [], source);
     const memoryCount = ids === null ? 0 : (memories ?? []).length;
-    if (draft === null) return { server, saved: ids !== null, memoryCount };
+    if (draft === null) return { server, saved: ids !== null, summary: null, memoryCount };
 
     const stored = await $.mcp.call(server, "set_waypoint", waypointArgs(draft, source, notes, ids ?? []));
     if (stored.isError) {
       $.ui.log(`${LABEL}: set_waypoint failed: ${resultText(stored).slice(0, 200)}`);
       return { ...failed(), memoryCount };
     }
-    return { server, saved: true, memoryCount };
+    return { server, saved: true, summary: draft.summary, memoryCount };
   } catch (err) {
     $.ui.log(`${LABEL}: checkpoint failed: ${errorMessage(err)}`);
     return failed();
@@ -185,10 +187,20 @@ async function fetchWaypoint($: EngineInterface, server: string): Promise<string
   return text.startsWith("No stored waypoint") ? null : text;
 }
 
-/** The waypoint as a message for the conversation, headed by `how` it got there; null when none. */
-async function loadCheckpoint($: EngineInterface, server: string, how: string): Promise<SessionMessage | null> {
+// The waypoint just saved as a message for the conversation, headed by `how` it got
+// there. A project has one waypoint, so another session may have replaced it since:
+// null when the one read back isn't the one with this `summary`.
+async function loadCheckpoint(
+  $: EngineInterface,
+  server: string,
+  summary: string,
+  how: string
+): Promise<SessionMessage | null> {
   const text = await fetchWaypoint($, server);
-  if (text === null) return null;
+  if (text === null || !text.includes(summary)) {
+    $.ui.log(`${LABEL}: the waypoint read back is not the one just saved`);
+    return null;
+  }
 
   return {
     role: "user",
@@ -376,7 +388,8 @@ const offerWaypointAtFirstPrompt: Hook<"prompt.submit"> = async ($, e, next) => 
     $.ui.toast("Vector Memory: waypoint could not be read — starting fresh");
     return next(e);
   }
-  if (text === null) return next(e);
+  // Connecting and reading take a moment, in which the session may have been left.
+  if (text === null || !(await isSomeoneThere($))) return next(e);
 
   const waypoint = formatWaypointContext(text);
   if (loadCheckpointMode === "ask" && !(await askToLoad($, waypoint))) return next(e);
@@ -405,7 +418,7 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
 
   const memoriesOnly = decision.kind === "memories";
   const notes = joinNotes(e.instructions, "notes" in decision ? decision.notes : undefined);
-  const { server, saved, memoryCount } = await saveCheckpoint($, "auto-compaction", { memoriesOnly, notes });
+  const { server, saved, summary, memoryCount } = await saveCheckpoint($, "auto-compaction", { memoriesOnly, notes });
 
   if (!saved && isInteractive && canCancel && !(await proceedWithoutSaving($, decision, "Compact"))) {
     return { skip: "/compact cancelled." };
@@ -414,9 +427,9 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
   // Instead of compacting: the conversation becomes the waypoint alone, as
   // after /clear (the engine's summarizer never runs). Should the waypoint
   // not load back, it compacts after all.
-  if (decision.kind === "instead" && saved && server !== null) {
+  if (decision.kind === "instead" && summary !== null && server !== null) {
     try {
-      const waypoint = await loadCheckpoint($, server, "saved in place of compaction; the conversation before it was cleared");
+      const waypoint = await loadCheckpoint($, server, summary, "saved in place of compaction; the conversation before it was cleared");
       if (waypoint) {
         $.ui.toast(`${savedToast(true, memoryCount)}; conversation cleared to the waypoint`);
         return { messages: [waypoint] };
@@ -434,13 +447,13 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
     }
     return compacted;
   }
-  if (memoriesOnly || server === null) {
+  if (summary === null || server === null) {
     $.ui.toast(savedToast(!memoriesOnly, memoryCount));
     return compacted;
   }
 
   try {
-    const waypoint = await loadCheckpoint($, server, "checkpoint saved automatically before compaction");
+    const waypoint = await loadCheckpoint($, server, summary, "checkpoint saved automatically before compaction");
     if (waypoint) {
       $.ui.toast(`${savedToast(true, memoryCount)} and reloaded across compaction`);
       return { ...compacted, messages: [...compacted.messages, waypoint] };

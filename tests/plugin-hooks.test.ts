@@ -1,4 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
 import { join } from "path";
 import hooksConfig from "../plugin/hooks/hooks.json";
 
@@ -35,5 +37,54 @@ describe("SessionStart hooks", () => {
 
     expect(await hook.exited).toBe(0);
     expect(JSON.parse(output).systemMessage).toContain("Server unreachable");
+  });
+});
+
+describe("hooks-lib", () => {
+  test("finds the new server although an old lockfile names a dead address", async () => {
+    const project = mkdtempSync(join(tmpdir(), "hooks-lock-"));
+    const lockPath = join(project, ".vector-memory", "server.lock");
+    const writeLock = (port: number) => writeFileSync(lockPath, JSON.stringify({ port, pid: process.pid }));
+    const server = Bun.serve({
+      port: 0,
+      fetch: (request) =>
+        new URL(request.url).pathname === "/health"
+          ? Response.json({ status: "ok", config: { historyEnabled: false, embeddingReady: true } })
+          : Response.json({ error: "No waypoint found" }, { status: 404 }),
+    });
+
+    try {
+      mkdirSync(join(project, ".vector-memory"));
+      writeLock(9);
+      const { VECTOR_MEMORY_URL: _, ...env } = process.env;
+      const hook = Bun.spawn([process.execPath, join(PLUGIN_ROOT, "hooks/scripts/session-start.ts")], {
+        cwd: project,
+        env,
+        stdin: new Blob(["{}"]),
+        stdout: "pipe",
+      });
+      await Bun.sleep(300);
+      writeLock(server.port!);
+
+      expect(JSON.parse(await new Response(hook.stdout).text()).systemMessage).toContain("No waypoint found");
+      expect(await hook.exited).toBe(0);
+    } finally {
+      server.stop(true);
+      rmSync(project, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  test("prints one result when the work goes on past the timeout", async () => {
+    const script = `
+      import { emitHookOutput, withHookTimeout } from ${JSON.stringify(join(PLUGIN_ROOT, "hooks/scripts/hooks-lib.ts"))};
+      await withHookTimeout("test", 50, async () => {
+        await Bun.sleep(400);
+        emitHookOutput({ systemMessage: "late" });
+      });
+    `;
+    const hook = Bun.spawn([process.execPath, "-e", script], { stdout: "pipe" });
+
+    expect(JSON.parse(await new Response(hook.stdout).text()).systemMessage).toContain("Hook timed out");
+    expect(await hook.exited).toBe(0);
   });
 });

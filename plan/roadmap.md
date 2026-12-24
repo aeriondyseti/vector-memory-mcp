@@ -14,8 +14,8 @@ Kevin, 2026-12-24: "Get rid of the classic hooks, and migrate the pretty outputs
 accurate."
 
 The classic hooks are the command scripts in `plugin/hooks/scripts/`; the new ones are the mod in `plugin/hooks/mods/`. The
-debt items `stale-lock-hides-new-server`, `session-start-waits-for-indexing` and `hook-indexing-path-on-windows` are about
-those scripts, so settle each one here: fixed by the move, or still true of the new code.
+debt items `session-start-waits-for-indexing` and `hook-indexing-path-on-windows` are about those scripts, so settle each
+one here: fixed by the move, or still true of the new code.
 
 Done when (drafted by an agent; Kevin confirms them before it starts):
 

@@ -18,6 +18,9 @@ const DRAFT = {
   next_steps: ["Write tests"],
 };
 
+// The server writes the summary into the waypoint as it is.
+const SAVED_WAYPOINT = `# Waypoint\n\n## Summary\n${DRAFT.summary}`;
+
 const TRANSCRIPT: SessionMessage[] = [
   { role: "user", text: "build the thing", toolUses: [] },
   { role: "assistant", text: "on it", toolUses: [] },
@@ -78,7 +81,7 @@ describe("session.compact", () => {
     on("model.fork", forkReplies(JSON.stringify(DRAFT)));
     on("mcp.call", (_$, e) => {
       calls.push({ tool: e.tool, args: e.args });
-      const text = e.tool === "get_waypoint" ? "# Waypoint\n\nBuilding the thing." : "Waypoint stored";
+      const text = e.tool === "get_waypoint" ? SAVED_WAYPOINT : "Waypoint stored";
       return mcpText(text);
     });
     on("session.compact", () => {
@@ -194,6 +197,7 @@ function asking(
     answers = [] as (string | null)[],
     fails = false,
     noWaypoint = false,
+    savedWaypoint = SAVED_WAYPOINT,
   } = {}
 ): Asking {
   const h: Omit<Asking, "compacted"> = { calls: [], prompts: [], asked: [] };
@@ -213,7 +217,7 @@ function asking(
   on("mcp.call", (_$, e) => {
     h.calls.push({ tool: e.tool, args: e.args });
     if (e.tool === "store_memories") return mcpText(`Memory stored with ID: ${MEMORY_ID}`);
-    if (e.tool === "get_waypoint") return mcpText(noWaypoint ? "No stored waypoint" : "# Waypoint\n\nBuilding the thing.");
+    if (e.tool === "get_waypoint") return mcpText(noWaypoint ? "No stored waypoint" : savedWaypoint);
     return mcpText("Waypoint stored");
   });
   on("tool.call", { tool: "AskUserQuestion" }, (_$, e) => {
@@ -327,6 +331,15 @@ describe("session.compact (ask)", () => {
     expect(h.asked).toEqual([]);
     expect(h.calls.map((c) => c.tool)).toEqual(["store_memories", "set_waypoint", "get_waypoint"]);
     expect(h.compacted()).toBe(true);
+  });
+
+  test("another session's waypoint, saved in the meantime, isn't added after compacting", async ($, on) => {
+    const h = asking(on, UNWATCHED, { savedWaypoint: "# Waypoint\n\n## Summary\nAnother session's work." });
+
+    const result = await $.session.compact({ trigger: "auto", messages: TRANSCRIPT });
+
+    expect(h.compacted()).toBe(true);
+    expect(result.messages?.length).toBe(1);
   });
 
   test("/compact asks whatever the session file says: someone typed it", async ($, on) => {

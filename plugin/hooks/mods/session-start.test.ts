@@ -26,17 +26,20 @@ interface Session {
   seenIn: string[];
   // What happens while the first prompt waits for the session to be opened.
   onSleep: () => void;
+  // What happens while the waypoint is read.
+  onFetch: () => void;
 }
 
 const VERSION = "2.1.358";
 const JOB_ENV = { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" };
-const terminal = (): Session => ({ file: { kind: "interactive" }, env: {}, version: VERSION, seenIn: [], onSleep: () => {} });
+const terminal = (): Session => ({ file: { kind: "interactive" }, env: {}, version: VERSION, seenIn: [], onSleep: () => {}, onFetch: () => {} });
 const background = (): Session => ({
   file: { kind: "bg", unwatched: true },
   env: JOB_ENV,
   version: VERSION,
   seenIn: [],
   onSleep: () => {},
+  onFetch: () => {},
 });
 
 /** Someone opens the background session. */
@@ -109,9 +112,11 @@ function harness(
       usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
     },
   }));
-  on("mcp.call", (_$, e) => ({
-    value: { content: [{ type: "text", text: e.tool === "get_waypoint" ? SAVED_WAYPOINT : "ok" }], isError: false },
-  }));
+  on("mcp.call", (_$, e) => {
+    if (e.tool === "get_waypoint") session.onFetch();
+    const text = e.tool === "get_waypoint" ? SAVED_WAYPOINT : "ok";
+    return { value: { content: [{ type: "text", text }], isError: false } };
+  });
   on("command.run", () => ({ text: "cleared" }));
 
   return { asked, entered };
@@ -365,6 +370,21 @@ describe("a new background session's first prompt", () => {
     await $.prompt.submit({ text: "Do the thing." });
 
     expect(h.asked.length).toBe(1);
+  });
+
+  test("never asks when the session is left while the waypoint is read", async ($, on) => {
+    const session = background();
+    session.onFetch = () => {
+      session.file = { kind: "bg", unwatched: true };
+    };
+    const h = harness(on, session);
+
+    await $.classic.SessionStart({ source: "startup" });
+    open(session);
+    await $.prompt.submit({ text: "Do the thing." });
+
+    expect(h.asked).toEqual([]);
+    expect(h.entered).toEqual([[]]);
   });
 
   test("never asks when nobody has it open, nor when it is opened later", async ($, on) => {

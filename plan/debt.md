@@ -276,35 +276,19 @@ comments overnight.
 Concerns `server/core/memory.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 60. Worth
 fixing when: TODO.
 
-## stale-lock-hides-new-server
-
-**A leftover lockfile can keep the session-start hook from finding the new server**
-
-At a new session the hook runs while the server is still starting, so it may first read the lock an earlier session of
-the project left. `readLockfileAt()` checks only that the lock's process id is alive. If another program has that id
-now, or the old server is closing, the hook gets the old address at once, its one `/health` call fails, and it says
-"Server unreachable" without trying again. The new server writes its own lock seconds later.
-
-**Why it waits.** Rare: it needs a reused process id or a server that is closing, and it hasn't been seen. The waypoint
-can still be loaded by hand. Raised by the review of `session-start-hook-matcher`.
-
-Concerns `resolveServerUrl()` and `indexAndLoadWaypoint()` in `plugin/hooks/scripts/hooks-lib.ts`. Source: review
-2026-12-24. Worth fixing when: a new session says "Server unreachable" while its server is running (suggested).
-
 ## session-start-waits-for-indexing
 
 **A new session waits for conversation indexing before its first prompt**
 
 Claude Code holds the first prompt until the session-start hook ends. The hook waits for the model to warm up (up to
-30 s), then for indexing (up to 30 s) and the waypoint together, although the waypoint doesn't need the indexing. With
-no server it waits 6.5 s. At 45 s `withHookTimeout()` prints a timeout message but doesn't stop the work, so work that
-ends before Claude Code's 60 s limit prints a second JSON object, and Claude Code can't read the output. On Windows
-starts took 1 to 6 s, because the hook indexes nothing there (`hook-indexing-path-on-windows`).
+30 s), then for indexing (up to 30 s) and the waypoint together, although the waypoint doesn't need the indexing; at
+45 s it gives up and loads nothing. With no server it waits 6.5 s. On Windows starts took 1 to 6 s, because the hook
+indexes nothing there (`hook-indexing-path-on-windows`).
 
 **Why it waits.** No slow start has been seen, and moving the indexing out of the hook is a change of its own. Raised by
 the review of `session-start-hook-matcher`.
 
-Concerns `indexAndLoadWaypoint()` and `withHookTimeout()` in `plugin/hooks/scripts/hooks-lib.ts`. Source: review
+Concerns `indexAndLoadWaypoint()` in `plugin/hooks/scripts/hooks-lib.ts`. Source: review
 2026-12-24. Worth fixing when: before `hook-indexing-path-on-windows` is fixed, which would bring the wait to Windows
 (suggested).
 
