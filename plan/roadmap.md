@@ -4,16 +4,14 @@ Work Kevin has committed to. An item leaves when it lands on the trunk; `CHANGEL
 
 ## Now
 
-### session-start-hook-matcher
-
-The plugin loads the waypoint in a new session. Branch: `fix/session-start-hook-matcher`.
+Nothing.
 
 ## Next
 
 ### retire-classic-hooks
 
 Kevin, 2026-12-24: "Get rid of the classic hooks, and migrate the pretty outputs to the new hooks and make sure they are
-accurate." To start once `session-start-hook-matcher` is done.
+accurate."
 
 The classic hooks are the command scripts in `plugin/hooks/scripts/`; the new ones are the mod in `plugin/hooks/mods/`. The
 debt items `stale-lock-hides-new-server`, `session-start-waits-for-indexing` and `hook-indexing-path-on-windows` are about
