@@ -14,6 +14,10 @@ const WAYPOINT =
 
 const OTHER_CONTEXT = "Some other hook's context.";
 
+/** The variables of a session at a terminal, and of a background session. */
+const FOREGROUND = {};
+const BACKGROUND = { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" };
+
 interface Harness {
   /** Questions put to the person. */
   asked: string[];
@@ -26,11 +30,11 @@ interface Harness {
  */
 function harness(
   on: On,
+  env: Record<string, string>,
   {
     context = [OTHER_CONTEXT, WAYPOINT],
     surfaces = ["terminal"] as const as readonly "terminal"[],
     answers = [] as (string | null)[],
-    env = {} as Record<string, string>,
   } = {}
 ): Harness {
   const asked: string[] = [];
@@ -81,7 +85,7 @@ describe("session start helpers", () => {
 
 describe("loading at session start (ask)", () => {
   test("keeps the waypoint when the person loads it", async ($, on) => {
-    const h = harness(on, { answers: [ANSWER.load] });
+    const h = harness(on, FOREGROUND, { answers: [ANSWER.load] });
 
     const started = await $.classic.SessionStart({ source: "startup" });
 
@@ -90,7 +94,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("drops only the waypoint when the person starts fresh", async ($, on) => {
-    const h = harness(on, { answers: [ANSWER.fresh] });
+    const h = harness(on, FOREGROUND, { answers: [ANSWER.fresh] });
 
     const started = await $.classic.SessionStart({ source: "clear" });
 
@@ -99,7 +103,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("keeps the waypoint when the question is dismissed", async ($, on) => {
-    harness(on, { answers: [null] });
+    harness(on, FOREGROUND, { answers: [null] });
 
     const started = await $.classic.SessionStart({ source: "startup" });
 
@@ -107,7 +111,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("does not ask when there is no waypoint", async ($, on) => {
-    const h = harness(on, { context: [OTHER_CONTEXT] });
+    const h = harness(on, FOREGROUND, { context: [OTHER_CONTEXT] });
 
     await $.classic.SessionStart({ source: "startup" });
 
@@ -115,7 +119,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("does not ask on resume or compaction", async ($, on) => {
-    const h = harness(on);
+    const h = harness(on, FOREGROUND);
 
     await $.classic.SessionStart({ source: "resume" });
     await $.classic.SessionStart({ source: "compact" });
@@ -124,7 +128,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("loads without asking when nobody is there (-p, SDK)", async ($, on) => {
-    const h = harness(on, { surfaces: [] });
+    const h = harness(on, FOREGROUND, { surfaces: [] });
 
     const started = await $.classic.SessionStart({ source: "startup" });
 
@@ -133,7 +137,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("loads without asking in a new background session", async ($, on) => {
-    const h = harness(on, { env: { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" } });
+    const h = harness(on, BACKGROUND);
 
     const started = await $.classic.SessionStart({ source: "startup" });
 
@@ -141,11 +145,8 @@ describe("loading at session start (ask)", () => {
     expect(started.additionalContext).toEqual([OTHER_CONTEXT, WAYPOINT]);
   });
 
-  test("asks after a /clear in a background session (someone typed it)", async ($, on) => {
-    const h = harness(on, {
-      env: { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" },
-      answers: [ANSWER.fresh],
-    });
+  test("asks after a /clear in a background session", async ($, on) => {
+    const h = harness(on, BACKGROUND, { answers: [ANSWER.fresh] });
 
     const started = await $.classic.SessionStart({ source: "clear" });
 
@@ -154,7 +155,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("does not ask again for a waypoint just saved at /clear", async ($, on) => {
-    const h = harness(on, { answers: [ANSWER.save] });
+    const h = harness(on, FOREGROUND, { answers: [ANSWER.save] });
 
     await $.command.run({
       command: "clear",
@@ -169,7 +170,7 @@ describe("loading at session start (ask)", () => {
   });
 
   test("still asks after /clear saved memories only (the waypoint is an older one)", async ($, on) => {
-    const h = harness(on, { answers: [ANSWER.memories, ANSWER.fresh] });
+    const h = harness(on, FOREGROUND, { answers: [ANSWER.memories, ANSWER.fresh] });
 
     await $.command.run({
       command: "clear",
@@ -186,7 +187,7 @@ describe("loading at session start (ask)", () => {
 
 describe("loading at session start (other modes)", () => {
   test("always: loads without asking", { options: { loadCheckpoint: "always" } }, async ($, on) => {
-    const h = harness(on);
+    const h = harness(on, FOREGROUND);
 
     const started = await $.classic.SessionStart({ source: "startup" });
 
@@ -195,7 +196,7 @@ describe("loading at session start (other modes)", () => {
   });
 
   test("never: drops the waypoint without asking", { options: { loadCheckpoint: "never" } }, async ($, on) => {
-    const h = harness(on);
+    const h = harness(on, FOREGROUND);
 
     const started = await $.classic.SessionStart({ source: "startup" });
 

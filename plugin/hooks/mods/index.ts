@@ -25,7 +25,8 @@
  * latest waypoint as context; this wraps them, per the `loadCheckpoint`
  * option: `ask` puts loading it to the person (and drops it on "Start
  * fresh"), `always` keeps it, `never` drops it. A waypoint the person chose
- * to save at the /clear just run is loaded without asking again.
+ * to save at the /clear just run is loaded without asking again. A new
+ * background session, `-p` and the SDK load it as under `always`.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After
@@ -259,11 +260,10 @@ let loadCheckpointMode: CheckpointMode = "ask";
 /** A waypoint was saved at the /clear now running: the session it starts loads it unasked. */
 let isSavedAtClear = false;
 
-/**
- * Whether someone can answer a question as the session starts. A background
- * session draws a terminal nobody may be looking at, so a question would stop it
- * before its first prompt; a /clear there was typed by someone.
- */
+// A background session draws a terminal even when nobody is looking at it, so a
+// question would stop a new one before its first prompt. After a /clear, usually
+// typed by someone, it still asks. A session started from a background session's
+// shell inherits CLAUDE_JOB_DIR, so it loads the waypoint unasked too.
 async function hasPersonAtStart($: EngineInterface, source: "startup" | "clear"): Promise<boolean> {
   if (source === "startup" && (await $.env.get("CLAUDE_JOB_DIR"))) return false;
   return (await $.session.surfaces()).length > 0;

@@ -145,8 +145,8 @@ When:
 - **Session start and after `/clear`**: when a waypoint exists, you're asked
   *"Load the waypoint saved 2h ago (feat/x) into this session?"*: *Load
   waypoint* or *Start fresh*. Dismissing the question loads it. A waypoint you
-  just chose to save at `/clear` loads without asking again, and so does any
-  waypoint in a new session with nobody to ask (`-p`, SDK, background). Set
+  just chose to save at `/clear` loads without asking again. A new background
+  session, `-p` and the SDK load the waypoint without asking. Set
   `loadCheckpoint` to `always` or `never` to skip the question.
 
 If drafting or saving fails, `/compact` and `/clear` ask whether to continue
