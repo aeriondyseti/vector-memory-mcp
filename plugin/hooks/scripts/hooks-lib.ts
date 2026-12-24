@@ -234,7 +234,7 @@ export function runHook(label: string, fn: () => Promise<void>): Promise<void> {
 
 /**
  * Retry schedule for server discovery (ms).
- * Total worst-case wait: 500 + 1000 + 2000 + 3000 = 6.5s, well within the 15s hook timeout.
+ * 6.5s in all, or 16.5s when an address never answers its health checks: within the hooks' 45s.
  */
 const RETRY_DELAYS = [500, 1000, 2000, 3000];
 
@@ -345,11 +345,13 @@ type ServerDiscovery =
   | { kind: "unreachable" }
   | { kind: "not-started" };
 
-const HEALTH_TIMEOUT = 2000;
+// Short for a lockfile's address, which is tried again; a fixed one is tried once.
+const LOCKFILE_HEALTH_TIMEOUT = 2000;
+const FIXED_HEALTH_TIMEOUT = 5000;
 
 // Finds the server that answers for this project: VECTOR_MEMORY_URL, or the one its
 // lockfile names. A lockfile an earlier server left can name a dead address until the
-// new server writes its own, so both are tried again while the server may be booting.
+// new server writes its own, so it is read and tried again while that may be booting.
 // Never falls back to a default port: that could be a different project's server.
 async function discoverServer(): Promise<ServerDiscovery> {
   const fixedUrl = process.env.VECTOR_MEMORY_URL;
@@ -361,7 +363,9 @@ async function discoverServer(): Promise<ServerDiscovery> {
     if (!url) continue;
 
     hasAddress = true;
-    const health = await fetchJson<HealthResponse>(url, "/health", { timeout: HEALTH_TIMEOUT });
+    const health = await fetchJson<HealthResponse>(url, "/health", {
+      timeout: fixedUrl ? FIXED_HEALTH_TIMEOUT : LOCKFILE_HEALTH_TIMEOUT,
+    });
     if (health.ok) return { kind: "ready", url, health: health.data };
     debug("server-discovery", `${url} doesn't answer: ${health.error}`);
   }

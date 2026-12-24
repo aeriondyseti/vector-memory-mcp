@@ -41,10 +41,19 @@ describe("SessionStart hooks", () => {
 });
 
 describe("hooks-lib", () => {
-  test("finds the new server although an old lockfile names a dead address", async () => {
+  test("finds the new server although an old lockfile names another address", async () => {
     const project = mkdtempSync(join(tmpdir(), "hooks-lock-"));
     const lockPath = join(project, ".vector-memory", "server.lock");
     const writeLock = (port: number) => writeFileSync(lockPath, JSON.stringify({ port, pid: process.pid }));
+    // Not this project's server: the hook has to have asked it before the new lock is written.
+    const asked = Promise.withResolvers<void>();
+    const stale = Bun.serve({
+      port: 0,
+      fetch: () => {
+        asked.resolve();
+        return new Response("not a memory server", { status: 500 });
+      },
+    });
     const server = Bun.serve({
       port: 0,
       fetch: (request) =>
@@ -55,7 +64,7 @@ describe("hooks-lib", () => {
 
     try {
       mkdirSync(join(project, ".vector-memory"));
-      writeLock(9);
+      writeLock(stale.port!);
       const { VECTOR_MEMORY_URL: _, ...env } = process.env;
       const hook = Bun.spawn([process.execPath, join(PLUGIN_ROOT, "hooks/scripts/session-start.ts")], {
         cwd: project,
@@ -63,13 +72,14 @@ describe("hooks-lib", () => {
         stdin: new Blob(["{}"]),
         stdout: "pipe",
       });
-      await Bun.sleep(300);
+      await asked.promise;
       writeLock(server.port!);
 
       expect(JSON.parse(await new Response(hook.stdout).text()).systemMessage).toContain("No waypoint found");
       expect(await hook.exited).toBe(0);
     } finally {
       server.stop(true);
+      stale.stop(true);
       rmSync(project, { recursive: true, force: true });
     }
   }, 15_000);
