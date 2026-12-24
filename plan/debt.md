@@ -3,6 +3,43 @@
 Problems in what exists, each naming the code it concerns and what would make it worth fixing. An item leaves when
 it is fixed or dropped.
 
+## built-in-memory-parity
+
+**Vector memory isn't at parity with Claude Code's built-in memory**
+
+Kevin's request, 2026-12-23: "bring vector-memory-mcp up to parity with claude code's built-in memory system, including
+what it shows the model and how the model accesses them." He may later turn file memories off, and would rather have
+too many memory searches than too few.
+
+The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
+
+- **Shown at session start.** Built-in: `MEMORY.md`, an index with one line per memory, up to 200 lines or 25 KB.
+  Vector memory: the latest waypoint with the memories it names, and no index of the rest.
+- **Finding a memory.** Built-in: the model sees its title in the index. Vector memory: the model has to think of
+  searching.
+- **Reading a memory.** Built-in: file tools the model always has. Vector memory: an MCP tool, which can be deferred,
+  so the model has to load its schema before the first call (seen in one session).
+- **Saving.** Built-in: a file and an index line. Vector memory: `store_memories`.
+- **Looking at them by hand.** Built-in: `/memory` or any editor. Vector memory: the MCP tools and the HTTP API; other
+  ways weren't checked.
+- **Both on at once.** `SERVER_INSTRUCTIONS` tells the model not to use file-based notes, and Claude Code's own prompt
+  tells it to. File-memory sync copies the memories but leaves that conflict.
+
+Not established: what each system shows after a resume, after a compaction or in a subagent, and what each costs in
+tokens.
+
+An agent's suggestions, not requirements: compare real sessions first (each system alone, then both), and split the
+rest from what that finds, because the whole is too big for one piece. Possible targets: at session start the model
+sees which memories the project has, within a size limit and without a tool call; it can read and save without first
+looking for a tool; with the built-in memory off, a new session answers a fixed set of memory-dependent questions as
+well as with it on. The ideas `import-file-memories-on-first-run` and `keyword-triggers` may belong with this.
+
+**Why it waits.** Recorded, not started.
+
+Concerns `server/transports/mcp/server.ts`, `server/transports/mcp/tools.ts`, `plugin/hooks/scripts/session-start.ts`,
+`plugin/hooks/scripts/session-clear.ts` and `plugin/hooks/mods/`. Source: Kevin, 2026-12-23. Worth fixing when: before
+Kevin turns the built-in memory off (suggested).
+
 ## checkpoint-fails-with-nothing-to-fork
 
 **/clear and /exit checkpoint fails with no explanation when there is nothing to fork**

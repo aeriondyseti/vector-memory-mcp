@@ -16,6 +16,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **Worktrees**: memories are filed under the main repository's root (`$.session.repo().root`), so edits from any worktree replace the same memory; outside a repository, the server's own project. Known limitation: in a session started in a worktree, the server's own project is the worktree path, so `scope: "project"` searches there do not return synced file memories and `scope: "all"` ranks them without the current-project boost.
   - Files without frontmatter `name` or a body are skipped; a failed sync is logged and never affects the tool call. New `fileMemorySync` option (`on` | `off`, default `on`).
 
+### Changed
+- **Project docs**: the roadmap and ideas are now in `plan/`, the design is in `docs/design.md`, and the rules for working on the repo are in `AGENTS.md`, which `CLAUDE.md` imports.
+
 ### Fixed
 - **Tests**: the file-memory sync test passes on Windows, and the project-filter search test no longer times out on a busy disk.
 
