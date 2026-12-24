@@ -25,8 +25,8 @@
  * latest waypoint as context; this wraps them, per the `loadCheckpoint`
  * option: `ask` puts loading it to the person (and drops it on "Start
  * fresh"), `always` keeps it, `never` drops it. A waypoint the person chose
- * to save at the /clear just run is loaded without asking again. A new
- * background session, `-p` and the SDK load it as under `always`.
+ * to save at the /clear just run is loaded without asking again. Under
+ * `ask`, a new background session, `-p` and the SDK load it unasked.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After

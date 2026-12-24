@@ -27,7 +27,7 @@ A new Claude Code session gets the project's waypoint, as the README says. This 
 
 - [x] a new session loads the waypoint, seen in a real session
 - [x] a new background session does its task without waiting for an answer, seen in a real session
-- [ ] review complete; every confirmed finding fixed, or raised as debt with the reason
+- [x] review complete; every confirmed finding fixed, or raised as debt with the reason
 - [ ] full check green
 - [ ] recorded: CHANGELOG lines under Unreleased, debt, design and rules; this file deleted
 
@@ -44,3 +44,31 @@ Seen on Windows, Claude Code 2.1.358, 2026-12-24:
 - With the background rule added, the same `--bg` session loaded the waypoint unasked and answered from it.
 - Not seen live: the question in a new session someone is attached to. A unit test covers it.
 - `tests/plugin-hooks.test.ts` can't catch the stdin fault in CI, because Bun 1.3.14 doesn't have it.
+
+## Review
+
+Review: base 4e28997, reviewed 74b11f3, fixes in b32370f and the commit after it. Small round: R1, R2, one verifier,
+one fix check (claude-code, Agent subagents).
+Result: converged after one round of small fixes. No finding was a fault in the fix itself.
+
+C1 confirmed  hooks-lib.ts: a leftover lockfile can hide the new server. Debt: stale-lock-hides-new-server.
+C2 confirmed  index.ts: a session started from a background session's shell inherits CLAUDE_JOB_DIR. The verifier
+   couldn't show it; the author's live run did. It loads the waypoint unasked. Accepted, and said in the comment.
+C3 confirmed  hooks-lib.ts: a start of 45 to 60 s prints two JSON objects. Debt: session-start-waits-for-indexing.
+C4 confirmed  hooks-lib.ts: the first prompt waits for warmup and indexing. Debt: session-start-waits-for-indexing.
+C5 confirmed  README.md: said nobody is there in a background session. Reworded.
+C6 refuted    index.ts: compaction asks in a background session too. Real, but older than this change. Debt:
+   background-compaction-waits-for-answer.
+C7 refuted    the unticked "full check" line was an accurate status.
+C8 refuted    the await rule is only in a comment; both callers follow it.
+C9 confirmed  index.ts: a comment said a /clear is always typed by someone. Reworded.
+C10 confirmed index.ts: the header left out background sessions. Added.
+C11 confirmed plugin.json: the option's description left them out too. Added.
+C12 confirmed session-start.test.ts: the harness defaulted its environment. Now required.
+C13 confirmed index.ts: a new JSDoc block. Now a line comment.
+C14 confirmed plan/debt.md: "this hook" named nothing. Reworded.
+
+## What is left
+
+Kevin's word to push and open the pull request. Before the merge: move this review to the pull request, delete this file
+and the item under Now in `plan/roadmap.md`.

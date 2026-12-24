@@ -14,7 +14,7 @@ const WAYPOINT =
 
 const OTHER_CONTEXT = "Some other hook's context.";
 
-/** The variables of a session at a terminal, and of a background session. */
+// The variables of a session at a terminal, and of a background session.
 const FOREGROUND = {};
 const BACKGROUND = { CLAUDE_JOB_DIR: "/home/u/.claude/jobs/1a2b3c4d" };
 
@@ -25,8 +25,9 @@ interface Harness {
 
 /**
  * Stand in for the engine: classic SessionStart hooks that load `context`, a
- * session drawn on `surfaces` with the variables `env`, and a person who answers each question with the
- * next of `answers` (`null` dismisses). Also answers what a /clear needs.
+ * session drawn on `surfaces` with the variables `env`, and a person who
+ * answers each question with the next of `answers` (`null` dismisses). Also
+ * answers what a /clear needs.
  */
 function harness(
   on: On,
