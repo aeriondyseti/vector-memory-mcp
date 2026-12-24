@@ -74,6 +74,7 @@ import {
   type MemoryListing,
   memoryDirFromPrompt,
   memoryFileName,
+  memoryFilePath,
   memoryListing,
   parseFileMemory,
   sha256,
@@ -448,7 +449,9 @@ function syncAfterWrite<T extends ToolCallResult>($: EngineInterface, path: stri
   if (done.deny === undefined && !done.isError && path.endsWith(".md")) {
     syncInBackground($, async () => {
       const dir = await memoryDir($);
-      if (dir !== null && memoryFileName(path, dir) !== null) await syncFileMemories($, [path]);
+      if (dir === null) return;
+      const name = memoryFileName(path, dir);
+      if (name !== null) await syncFileMemories($, [memoryFilePath(dir, name)]);
     });
   }
   return done;
@@ -497,7 +500,7 @@ async function syncAroundBash<T extends ToolCallResult>($: EngineInterface, run:
 
   syncInBackground($, async () => {
     const changed = changedMemoryFiles(before, await listMemoryDir($, dir));
-    await syncFileMemories($, changed.map((name) => `${dir}/${name}`));
+    await syncFileMemories($, changed.map((name) => memoryFilePath(dir, name)));
   });
   return done;
 }
