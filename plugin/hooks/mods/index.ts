@@ -26,7 +26,8 @@
  * option: `ask` puts loading it to the person (and drops it on "Start
  * fresh"), `always` keeps it, `never` drops it. A waypoint the person chose
  * to save at the /clear just run is loaded without asking again. A new
- * background session, `-p` and the SDK start fresh, whatever the option says.
+ * session with nobody at a terminal (background, `-p`, SDK) starts fresh,
+ * whatever the option says.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After

@@ -313,8 +313,9 @@ Concerns `indexAndLoadWaypoint()` and `withHookTimeout()` in `plugin/hooks/scrip
 **An auto-compaction in an unattended background session may wait for an answer**
 
 `checkpointBeforeCompaction` takes any surface as a sign that someone is there. A background session draws a terminal
-even with nobody attached: a new one stopped at the load question until `session-start-hook-matcher` changed that. The
-compaction question uses the same sign, so a long background task may stop there. Found by reading the code; not seen.
+even with nobody attached: while `session-start-hook-matcher` was being built, a new one stopped at the load question.
+The compaction question uses the same sign, so a long background task may stop there. Found by reading the code; not
+seen.
 
 **Why it waits.** It was there before the change whose review found it, and needs its own rule. No signal was found that
 says whether someone has a background session open: `CLAUDE_CODE_SESSION_ATTENDED` stayed `0` in one that Kevin had open.

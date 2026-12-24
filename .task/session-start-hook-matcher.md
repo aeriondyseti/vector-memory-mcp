@@ -28,8 +28,8 @@ A new Claude Code session gets the project's waypoint, as the README says. This 
 ## Done when
 
 - [ ] a new session at a terminal loads the waypoint, seen in a real session
-- [ ] a new background session does its task without waiting for an answer, seen in a real session
-- [ ] review complete; every confirmed finding fixed, or raised as debt with the reason
+- [x] a new background session does its task without waiting for an answer, seen in a real session
+- [x] review complete; every confirmed finding fixed, or raised as debt with the reason
 - [ ] full check green
 - [ ] recorded: CHANGELOG lines under Unreleased, debt, design and rules; this file deleted
 
@@ -55,7 +55,7 @@ Result: converged after one round of small fixes. No finding was a fault in the 
 
 C1 confirmed  hooks-lib.ts: a leftover lockfile can hide the new server. Debt: stale-lock-hides-new-server.
 C2 confirmed  index.ts: a session started from a background session's shell inherits CLAUDE_JOB_DIR. The verifier
-   couldn't show it; the author's live run did. It loads the waypoint unasked. Accepted, and said in the comment.
+   couldn't show it; the author's live run did. It counts as a background session. Accepted, and said in the comment.
 C3 confirmed  hooks-lib.ts: a start of 45 to 60 s prints two JSON objects. Debt: session-start-waits-for-indexing.
 C4 confirmed  hooks-lib.ts: the first prompt waits for warmup and indexing. Debt: session-start-waits-for-indexing.
 C5 confirmed  README.md: said nobody is there in a background session. Reworded.
@@ -69,6 +69,19 @@ C11 confirmed plugin.json: the option's description left them out too. Added.
 C12 confirmed session-start.test.ts: the harness defaulted its environment. Now required.
 C13 confirmed index.ts: a new JSDoc block. Now a line comment.
 C14 confirmed plan/debt.md: "this hook" named nothing. Reworded.
+
+Round 2: reviewed c152b24 (Kevin's fresh-start rule), fixes in 53d15e1 and the commit after it. One reviewer, one fix
+check. The author agreed with all five findings after reading the code, so no separate verifier ran.
+
+D1 index.ts: the fresh start also covered a /clear with nobody to ask. Now only a new session. Left open: a host that
+   attaches no surface before the session starts (perhaps VS Code or the desktop app; not checked) counts as -p.
+D2 plugin/tsconfig.json, which Claude Code generates, was committed. Removed and ignored.
+D3 this file's ticks and notes described the earlier behaviour. Corrected.
+D4 hooks-lib.ts: the message said "Waypoint loaded" when it may be dropped. Now "Waypoint found".
+D5 index.ts: under `never`, a failed check for a person would have loaded the waypoint. The mode is tested first.
+
+Seen live at 53d15e1, with a saved waypoint: a new -p and a new --bg session both started without it, and the --bg one
+finished without asking.
 
 ## What is left
 

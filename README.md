@@ -147,7 +147,7 @@ When:
   waypoint* or *Start fresh*. Dismissing the question loads it. A waypoint you
   just chose to save at `/clear` loads without asking again. Set
   `loadCheckpoint` to `always` or `never` to skip the question. A new
-  background session, `-p` and the SDK start fresh, whatever this is set to.
+  background, `-p` or SDK session starts fresh, whatever this is set to.
 
 If drafting or saving fails, `/compact` and `/clear` ask whether to continue
 anyway; an auto-compaction proceeds unchanged. A waypoint is still saved when

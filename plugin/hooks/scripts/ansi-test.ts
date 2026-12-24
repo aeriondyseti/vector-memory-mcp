@@ -13,7 +13,7 @@ const systemMessage = buildSystemMessage("Vector Memory", [
   {
     icon: icon.check,
     iconColor: ansi.green,
-    text: `Waypoint loaded ${ansi.dim}(2m ago)${ansi.reset}`,
+    text: `Waypoint found ${ansi.dim}(2m ago)${ansi.reset}`,
   },
   {
     icon: icon.book,
