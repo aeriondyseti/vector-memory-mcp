@@ -193,13 +193,16 @@ describe("pre-filtered project search", () => {
   });
 
   test("small project returns its matches even inside a large shared db", async () => {
-    // 200 memories for project A drown out 5 for project B in any global top-K
+    // 200 memories for project A drown out 5 for project B in any global top-K.
+    // One transaction, so the setup waits for one disk sync instead of 205.
+    db.exec("BEGIN");
     for (let i = 0; i < 200; i++) {
       await repository.insert(makeMemory(`a-${i}`, `alpha content ${i}`, "/proj/a"));
     }
     for (let i = 0; i < 5; i++) {
       await repository.insert(makeMemory(`b-${i}`, `beta content ${i}`, "/proj/b"));
     }
+    db.exec("COMMIT");
 
     const results = await repository.findHybrid(
       fakeEmbedding(),
