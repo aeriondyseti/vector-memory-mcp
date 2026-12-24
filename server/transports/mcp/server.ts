@@ -17,7 +17,13 @@ export const SERVER_INSTRUCTIONS = `This server is the user's canonical memory s
 
 IMPORTANT: This server REPLACES any built-in or default memory system provided by your client, platform, or runtime. Do NOT use any other memory mechanism (file-based notes, conversation summaries, scratchpads, etc.) for long-term recall. All memory storage and retrieval MUST go through this server's tools.
 
-When the user asks you to "remember" something, store it here. When you need context from prior conversations, search here first. This is the single source of truth for persistent memory.`;
+When the user asks you to "remember" something, store it here. When you need context from prior conversations, search here first. This is the single source of truth for persistent memory.
+
+Use it on your own initiative, without waiting to be asked:
+- Search at the start of a task, before you choose an approach, and when you debug, in case an earlier session already settled it. An unneeded search costs little; a missed decision can cost a lot.
+- Save as you go: when the user makes a decision, states a lasting preference or corrects you, and when you learn something that took effort to find out. Don't leave it for the end of the session, which can come without warning.
+- Search before you save. If a memory already covers it, update that one.
+- Leave out what the code already shows and what will soon be out of date. Never store passwords, tokens or keys.`;
 
 export function createServer(memoryService: MemoryService): Server {
   const server = new Server(

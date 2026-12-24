@@ -1,6 +1,6 @@
 ---
 name: vector-memory-usage
-description: This skill should be used when the user asks to "store a memory", "remember this", "search memories", "what did we decide", "find relevant context", "update a memory", "delete a memory", "that memory was useful", discusses "memory quality", "memory best practices", "proactive memory search", or when guidance is needed on when and how to use the vector memory system effectively. Provides patterns for storing, searching, and leveraging semantic memories across sessions.
+description: How to search, store, update and rate memories that persist across sessions and projects. Use it on your own initiative. Search before starting a task, choosing an approach or debugging, and when the user refers to something from before. Save when a decision is made, when the user states a preference or corrects you, and when something hard to find out turns up. Also use it when asked to remember, recall, correct or forget something.
 ---
 
 # Vector Memory Usage
@@ -35,6 +35,18 @@ Search memories BEFORE making decisions or assumptions. The cost of an unnecessa
 - **When encountering unfamiliar conventions** — search for project-specific patterns or standards
 - **Code review context** — search for why code was written a certain way before suggesting changes
 - **Configuration questions** — search for prior setup decisions and rationale
+
+## When to Proactively Save Memories
+
+Save as you go, without waiting to be asked. A session can end without warning, and whatever wasn't saved is gone. Save when:
+
+- **The user makes a decision** — what was chosen, what was turned down, and why
+- **The user states a preference or corrects you** — how they want something done, in general terms that apply next time
+- **Something took effort to find out** — a root cause, a workaround, an undocumented behavior, a setup step that isn't written down
+- **An approach failed** — what was tried and why it didn't work, so nobody tries it again
+- **Work stops partway** — what's done, what's next, and what it waits on
+
+Search first. If a memory already covers it, update that one instead of adding another. "What to Store" and "What NOT to Store" say what makes a good memory. Never store passwords, tokens or keys.
 
 ## Writing Effective Search Queries
 

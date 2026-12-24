@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Files without frontmatter `name` or a body are skipped; a failed sync is logged and never affects the tool call. New `fileMemorySync` option (`on` | `off`, default `on`).
 
 ### Changed
+- **Agents are told to search and save on their own initiative**: the server's instructions, which load in every session, and the `vector-memory-usage` skill now say when to do both. Before, they mentioned saving only on request.
 - **Skills name tools by their short names** (`search_memories`, not `mcp__vector-memory__search_memories`), because the prefix depends on how the server is installed and was wrong for the plugin.
 
 ### Removed
