@@ -49,8 +49,8 @@ Save as you go, without waiting to be asked. A session can end without warning, 
 Search first, and look at each result's project:
 
 - **A memory of this project already covers it** — correct or complete that one with `update_memories`
-- **A decision or preference has changed** — store the new one. If the old one has a `key`, use the same key: the new one replaces it, and the old one is kept as history. If it has none, delete the old one
-- **Only another project's memory says it** — store your own. Never rewrite another project's memory, because that project then loses it
+- **A decision or preference of this project has changed** — store the new one. If the old one has a `key`, use the same key: the new one replaces it, and the old one is kept as history. If it has none, delete the old one. If the new one is refused as a duplicate, pass `allow_duplicates: true`
+- **Only another project's memory says it** — store your own. Never change or delete another project's memory, because that project then loses it
 
 "What to Store" and "What NOT to Store" say what makes a good memory. Never store passwords, tokens or keys.
 
@@ -187,12 +187,12 @@ Call `delete_memories` when a memory is no longer relevant:
 
 - A decision was reversed, and the memory has no `key` to replace it by
 - A feature was removed from the codebase
-- Information is outdated and misleading
+- Information is outdated and misleading, and nothing replaces it
 - A duplicate was accidentally created
 
 Deletion is a soft-delete — the memory can be recovered by searching with `include_deleted: true`. This means it is safe to delete aggressively when memories become stale.
 
-**Rule of thumb:** If the memory needs minor corrections, update it. If it no longer reflects reality, delete it.
+**Rule of thumb:** If the memory needs minor corrections, update it. If something new replaces it, store that with the same `key`. If it no longer reflects reality and nothing replaces it, delete it. Do any of these only to this project's memories.
 
 ## Memory Usefulness Feedback
 
