@@ -330,6 +330,20 @@ lists, and an entity type's default properties and importance bonus. The tools c
 
 Concerns `server/core/graph.service.ts`. Source: layout review 2026-12-23. Worth fixing when: TODO.
 
+## update-can-revive-a-replaced-memory
+
+**An update can bring back a memory that was replaced while it ran**
+
+`update()` in `server/core/memory.service.ts` reads the whole row, may wait for a new embedding, and then writes the whole
+row back, with the old `superseded_by`. If another save replaces the memory through its `key` in between, the update
+clears that mark, and both versions are live.
+
+**Why it waits.** It needs an update and a save of the same key within the time one embedding takes. Nothing is lost, and
+the next save with the key retires both.
+
+Concerns `server/core/memory.service.ts` and `upsert` in `server/core/memory.repository.ts`. Source: review of
+skill-tool-names, 2026-12-25. Worth fixing when: several agents work on one project at once, or `update()` changes anyway.
+
 ## update-entity-replaces-properties
 
 **`update_entity` replaces all properties, although it says it patches them**

@@ -153,49 +153,69 @@ export class MemoryRepository {
   }
 
   async insert(memory: Memory): Promise<void> {
-    const tx = this.db.transaction(() => {
-      this.db
-        .prepare(
-          `INSERT INTO memories (${MemoryRepository.MEMORY_COLUMNS})
-           VALUES (${MemoryRepository.MEMORY_PLACEHOLDERS})`,
-        )
-        .run(...MemoryRepository.memoryValues(memory));
-
-      this.db
-        .prepare("INSERT INTO memories_vec (id, vector) VALUES (?, ?)")
-        .run(memory.id, serializeVector(memory.embedding));
-
-      this.db
-        .prepare("INSERT INTO memories_fts (id, content, context) VALUES (?, ?, ?)")
-        .run(memory.id, memory.content, memory.context ?? null);
-    });
-
-    tx();
+    this.db.transaction(() => this.writeNew(memory))();
   }
 
   async upsert(memory: Memory): Promise<void> {
-    const tx = this.db.transaction(() => {
-      // Main table supports INSERT OR REPLACE
-      this.db
-        .prepare(
-          `INSERT OR REPLACE INTO memories (${MemoryRepository.MEMORY_COLUMNS})
-           VALUES (${MemoryRepository.MEMORY_PLACEHOLDERS})`,
-        )
-        .run(...MemoryRepository.memoryValues(memory));
+    this.db.transaction(() => this.writeOver(memory))();
+  }
 
-      this.db.prepare("DELETE FROM memories_vec WHERE id = ?").run(memory.id);
-      this.db
-        .prepare("INSERT INTO memories_vec (id, vector) VALUES (?, ?)")
-        .run(memory.id, serializeVector(memory.embedding));
+  // Writes the memory and retires the live ones with its key as one step. As two, of two
+  // memories saved with one key at once, each could retire the other.
+  insertAndSupersede(memory: Memory, key: string): string[] {
+    return this.db
+      .transaction(() => {
+        this.writeNew(memory);
+        return this.supersedeByKey(memory.project, key, memory.id);
+      })
+      .immediate();
+  }
 
-      // fts5 virtual tables don't support REPLACE — delete then insert
-      this.db.prepare("DELETE FROM memories_fts WHERE id = ?").run(memory.id);
-      this.db
-        .prepare("INSERT INTO memories_fts (id, content, context) VALUES (?, ?, ?)")
-        .run(memory.id, memory.content, memory.context ?? null);
-    });
+  upsertAndSupersede(memory: Memory, key: string): string[] {
+    return this.db
+      .transaction(() => {
+        this.writeOver(memory);
+        return this.supersedeByKey(memory.project, key, memory.id);
+      })
+      .immediate();
+  }
 
-    tx();
+  private writeNew(memory: Memory): void {
+    this.db
+      .prepare(
+        `INSERT INTO memories (${MemoryRepository.MEMORY_COLUMNS})
+         VALUES (${MemoryRepository.MEMORY_PLACEHOLDERS})`,
+      )
+      .run(...MemoryRepository.memoryValues(memory));
+
+    this.db
+      .prepare("INSERT INTO memories_vec (id, vector) VALUES (?, ?)")
+      .run(memory.id, serializeVector(memory.embedding));
+
+    this.db
+      .prepare("INSERT INTO memories_fts (id, content, context) VALUES (?, ?, ?)")
+      .run(memory.id, memory.content, memory.context ?? null);
+  }
+
+  private writeOver(memory: Memory): void {
+    // Main table supports INSERT OR REPLACE
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO memories (${MemoryRepository.MEMORY_COLUMNS})
+         VALUES (${MemoryRepository.MEMORY_PLACEHOLDERS})`,
+      )
+      .run(...MemoryRepository.memoryValues(memory));
+
+    this.db.prepare("DELETE FROM memories_vec WHERE id = ?").run(memory.id);
+    this.db
+      .prepare("INSERT INTO memories_vec (id, vector) VALUES (?, ?)")
+      .run(memory.id, serializeVector(memory.embedding));
+
+    // fts5 virtual tables don't support REPLACE — delete then insert
+    this.db.prepare("DELETE FROM memories_fts WHERE id = ?").run(memory.id);
+    this.db
+      .prepare("INSERT INTO memories_fts (id, content, context) VALUES (?, ?, ?)")
+      .run(memory.id, memory.content, memory.context ?? null);
   }
 
   async findById(id: string): Promise<Memory | null> {
@@ -486,7 +506,7 @@ export class MemoryRepository {
     return byReplacement;
   }
 
-  supersedeByKey(project: string | null, key: string, newId: string): string[] {
+  private supersedeByKey(project: string | null, key: string, newId: string): string[] {
     const projectCondition = project === null ? "project IS NULL" : "project = ?";
     const params = project === null ? [key, newId] : [project, key, newId];
     const ids = (
