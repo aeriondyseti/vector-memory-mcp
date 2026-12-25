@@ -28,10 +28,10 @@ reviews:
     - path: "server/**/*.ts"
       instructions: |
         Files: kebab-case. Classes: PascalCase. Functions: camelCase. Constants: SCREAMING_SNAKE_CASE.
-        Object dictionaries used as namespaces (ansi, icon) use camelCase — not SCREAMING_SNAKE.
+        Object dictionaries used as namespaces use camelCase — not SCREAMING_SNAKE.
         server/core/ contains all business logic, db, and type definitions.
         server/transports/ contains the MCP (stdio) and HTTP/SSE transport layers.
-        server/utils/ is used by the server only; the plugin never imports from server/.
+        The plugin never imports from server/.
     - path: "plugin/**/*.ts"
       instructions: |
         plugin/ ships separately (installed from a marketplace; only plugin/ is copied to the user's

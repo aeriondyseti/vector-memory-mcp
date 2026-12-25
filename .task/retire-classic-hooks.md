@@ -32,11 +32,11 @@ the merge.
 
 ## Done when
 
-- [ ] `plugin/hooks/hooks.json` registers no command hook, and `plugin/hooks/scripts/` is gone
-- [ ] a new session and `/clear` still load the waypoint and index conversations by the rules in force now, seen live
-- [ ] the "Vector Memory" box is shown by the mod, and says what happened: a waypoint loaded, declined, not offered or not
+- [x] `plugin/hooks/hooks.json` registers no command hook, and `plugin/hooks/scripts/` is gone
+- [x] a new session and `/clear` still load the waypoint and index conversations by the rules in force now, seen live
+- [x] the "Vector Memory" box is shown by the mod, and says what happened: a waypoint loaded, declined, not offered or not
   found, conversations indexed, or what failed; seen live
-- [ ] README, `docs/design.md` and `AGENTS.md` no longer describe the scripts, and say what a Claude Code without mods gets
+- [x] README, `docs/design.md` and `AGENTS.md` no longer describe the scripts, and say what a Claude Code without mods gets
 - [ ] review complete; every confirmed finding fixed, or raised as debt with the reason
 - [ ] full check green
 - [ ] recorded: CHANGELOG lines under Unreleased, debt, design and rules; this file deleted
@@ -47,3 +47,9 @@ Measured on Claude Code 2.1.358, 2026-12-24: inside the `classic.SessionStart` h
 `$.session.append` refuse ("no session is bound"). From a retry in the background they work after about 0.3 s (`-p`) and
 0.6 s (terminal). A prompt given on the command line arrives after that or waits for it. A row the mod appends is drawn by
 its own `ui.render` hook.
+
+Seen live on 2026-12-25, with the test database: a terminal session (load, start fresh, `/clear`, no waypoint, a server
+that can't start), Ctrl+Enter and Enter from the agents view, and `-p`. Four conversations of 12 MB together took 1.4 s to
+index for the first time, and the waypoint question came before that was done.
+
+`server/utils/formatting.ts` is deleted too: the server's copy of the old box builder, which nothing imported.

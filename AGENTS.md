@@ -94,7 +94,7 @@ Code:
   search, ranking, fusion, reranking or embeddings. Benchmarks close their database before cleanup (Windows file
   locks).
 - **Style:** files kebab-case (`memory.service.ts`); classes PascalCase; functions and methods camelCase; constants
-  SCREAMING_SNAKE_CASE (object dictionaries used as namespaces, such as `ansi`, stay camelCase). Relative imports
+  SCREAMING_SNAKE_CASE (object dictionaries used as namespaces stay camelCase). Relative imports
   carry no `.js` extension (Bundler resolution); `import type` for type-only imports. No JSDoc: TypeScript types serve
   as documentation, and short comments say why. No `console.log` except server startup messages. No linter or
   formatter is run; follow the existing patterns.

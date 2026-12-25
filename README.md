@@ -162,8 +162,7 @@ not checkpointed.
 **The "Vector Memory" box** (plugin). At a session's start and after `/clear`,
 a small box in the terminal says what happened: the waypoint was loaded, not
 loaded, not offered or not found, how many conversations were indexed, or what
-failed. New conversations of the project are indexed in the background. The
-first time, that can take a while in a project with many of them.
+failed. New conversations of the project are indexed in the background.
 
 Everything the plugin does by itself runs as a Claude Code mod. A Claude Code
 version without mods still gets the memory tools and the skills. There, load
