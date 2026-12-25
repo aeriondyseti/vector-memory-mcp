@@ -164,12 +164,14 @@ not checkpointed.
 was loaded, not loaded, not offered or not found, how many conversations were
 indexed, or what failed. New and changed conversations of the project are
 indexed in the background. With `loadCheckpoint` set to `never`, nothing is
-said about the waypoint.
+said about the waypoint, unless one was just saved at `/clear`.
 
 Everything the plugin does by itself runs as a Claude Code mod, which needs
 Claude Code 2.1.287 or later. Where mods are turned off, you still get the
 memory tools and the skills: load and save waypoints with `/waypoint:get` and
-`/waypoint:set`.
+`/waypoint:set`. With a Team or Enterprise login, or on a machine with managed settings,
+Claude Code skips the plugin's hooks for a session's start and for compaction,
+unless the organization installs the plugin.
 
 **Conversation history** (requires `--enable-history`):
 ```

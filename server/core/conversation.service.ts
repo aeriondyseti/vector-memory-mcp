@@ -162,8 +162,8 @@ export class ConversationHistoryService {
     );
   }
 
-  private saveIndexState(sessions: IndexedSession[]): void {
-    this.repository.upsertIndexState(sessions);
+  private saveIndexState(session: IndexedSession): void {
+    this.repository.upsertIndexState([session]);
   }
 
   async indexConversations(
@@ -216,7 +216,7 @@ export class ConversationHistoryService {
 
       try {
         const state = await this.indexSession(file, indexState);
-        this.saveIndexState([state]); // one by one: a run that is cut short keeps its progress
+        this.saveIndexState(state); // one by one: a run that is cut short keeps its progress
         indexed++;
         details.push({
           sessionId: file.sessionId,
@@ -342,7 +342,7 @@ export class ConversationHistoryService {
     };
 
     const state = await this.indexSession(file, indexState);
-    this.saveIndexState([state]);
+    this.saveIndexState(state);
 
     return { success: true, chunkCount: state.chunkCount };
   }

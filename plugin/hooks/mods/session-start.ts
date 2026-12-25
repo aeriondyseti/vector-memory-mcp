@@ -1,7 +1,7 @@
 // Pure helpers for a session's start: they read what the server replies, and word the
 // question and the rows that say what happened. The hooks are in index.ts.
 
-import { recalledWaypoint } from "./checkpoint.ts";
+import { memoriesText, recalledWaypoint } from "./checkpoint.ts";
 
 // `undefined` where the waypoint doesn't say.
 export interface WaypointFacts {
@@ -40,8 +40,8 @@ function age(iso: string, now: number): string {
 }
 
 export function loadQuestion({ savedAt, branch }: WaypointFacts, now: number): string {
-  const when = savedAt === undefined ? "last saved" : `saved ${age(savedAt, now)}`;
-  return `Load the waypoint ${when}${branch === undefined ? "" : ` (${branch})`} into this session?`;
+  const which = savedAt === undefined ? "latest waypoint" : `waypoint saved ${age(savedAt, now)}`;
+  return `Load the ${which}${branch === undefined ? "" : ` (${branch})`} into this session?`;
 }
 
 // A row's data. A type, because TypeScript doesn't take an interface for the plain JSON
@@ -98,7 +98,7 @@ export function waypointLine(
   const details = [
     ...(savedAt === undefined ? [] : [`saved ${age(savedAt, now)}`]),
     ...(branch === undefined ? [] : [branch]),
-    ...(memoryCount === 0 ? [] : [`${memoryCount} ${memoryCount === 1 ? "memory" : "memories"}`]),
+    ...(memoryCount === 0 ? [] : [memoriesText(memoryCount)]),
   ];
   return {
     mark: outcome === "loaded" ? "done" : "note",

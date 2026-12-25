@@ -10,7 +10,7 @@ const MARKS = {
 const RULE_WIDTH = 42;
 const TITLE = "Vector Memory";
 const RULE_BEFORE_TITLE = "── ";
-const RULE_AFTER_TITLE = ` ${"─".repeat(RULE_WIDTH - RULE_BEFORE_TITLE.length - TITLE.length - 1)}`;
+const RULE_AFTER_TITLE = ` ${"─".repeat(RULE_WIDTH)}`.slice(0, RULE_WIDTH - RULE_BEFORE_TITLE.length - TITLE.length);
 
 export function statusBox(
   { Box, Text }: Pick<Elements["terminal"], "Box" | "Text">,

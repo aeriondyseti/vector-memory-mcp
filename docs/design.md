@@ -83,7 +83,8 @@ reaches the server through its MCP connection. It loads waypoints and indexes co
 after `/clear`, shows what happened in the "Vector Memory" box, saves waypoint checkpoints at compaction, `/clear` and
 `/exit`, and syncs file-based memories. Mods need Claude
 Code 2.1.287 or later (tested with 2.1.358). Where they are turned off, the server and the skills still work, and none of
-these happen.
+these happen. With a Team or Enterprise login, or on a machine with managed settings, Claude Code skips the hooks
+for a session's start and for compaction, unless the organization installs the plugin.
 `plugin/skills/` holds the waypoint and memory-usage skills. It is listed in the
 `aeriondyseti-plugins` marketplace as a `git-subdir` source pinned to a release tag.
 

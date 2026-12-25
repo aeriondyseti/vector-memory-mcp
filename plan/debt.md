@@ -151,11 +151,8 @@ Concerns `server/core/graph.service.ts`. Source: docs migration 2026-11-03. Wort
 
 `docs/manual-checks.md` (formerly MANUAL_SMOKE_TEST.md in docs/, moved unedited) is the 2.0 checklist. Parts
 no longer match the product: it assumes a repo-local `.vector-memory/` database (3.0 moved everything to one global
-store), tests the plugin as the old `cc-plugins` plugin rather than `plugin/` from the `aeriondyseti-plugins`
-marketplace, has a 1.x LanceDB
-migration section written for the 2.0 upgrade, and doesn't cover the 3.x plugin's automatic
-checkpoints (compaction, `/clear`, `/exit`) or file-memory sync, which `claude plugin test plugin` covers only with
-fakes.
+store), has a 1.x LanceDB migration section written for the 2.0 upgrade, and doesn't cover the plugin's checkpoints at
+compaction and `/exit` or file-memory sync, which `claude plugin test plugin` covers only with fakes.
 
 **Why it waits.** Rewriting it needs a pass through the real product; nothing runs it automatically.
 
@@ -282,6 +279,21 @@ passing smoke run first.
 **Why it waits.** Found by the review of a docs-only change.
 
 Concerns `scripts/smoke-test.ts`. Source: layout review 2026-12-23. Worth fixing when: TODO.
+
+## start-hooks-skipped-in-organizations
+
+**The plugin does nothing at a session's start for people with a Team or Enterprise login**
+
+With such a login, or on a machine with managed settings, Claude Code skips the `classic.*` and `session.compact` hooks of
+a plugin that the organization didn't install (found in its docs by a review, 2026-12-25; not tried). There,
+`beginAtStart` and `checkpointBeforeCompaction` in `plugin/hooks/mods/index.ts` don't run: no waypoint is loaded, no
+conversation indexed and no compaction checkpointed. The command hooks that the mod replaced did load waypoints there.
+
+**Why it waits.** It needs other events to begin from (`session.start` covers a new session, but doesn't fire after
+`/clear`), and an account of that kind to try it with.
+
+Concerns `plugin/hooks/mods/index.ts`. Source: review of retire-classic-hooks, 2026-12-25. Worth fixing when: someone
+with such a login uses the plugin.
 
 ## stray-root-file
 

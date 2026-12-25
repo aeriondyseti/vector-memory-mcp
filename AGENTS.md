@@ -37,12 +37,14 @@ bun install --frozen-lockfile
 bun run typecheck
 bun run test
 claude plugin test plugin
+claude plugin validate --strict plugin
 ```
 
 `bun run test` runs every suite except the benchmarks, through `scripts/test-runner.ts` (it preloads the embedding
 model and survives Bun's post-test crash). `bun run test:quick` (plain `bun test`) skips the model-dependent tests;
 `bun test tests/<file>.test.ts` runs one file. `claude plugin test plugin` runs the plugin's mod tests with Claude
-Code's own harness (not `bun:test`); CI doesn't run it. Others: `bun run dev` (watch), `bun run test:coverage`, `bun
+Code's own harness (not `bun:test`), and `claude plugin validate --strict plugin` checks their types, which `bun run
+typecheck` doesn't; CI runs neither. Others: `bun run dev` (watch), `bun run test:coverage`, `bun
 run warmup` (download the models; does nothing on Windows today). Most tests need the preload `tests/preload.ts` (it
 loads the embedding model); shared helpers are in `tests/utils/test-helpers.ts`.
 
@@ -66,6 +68,8 @@ Code:
   self-contained. It has no npm dependencies: a mod can't load any.
 - **The plugin's hooks are mods only.** `plugin/hooks/hooks.json` registers no command hook. Mods need Claude
   Code 2.1.287 or later. Where they are turned off, people get the MCP server and the skills, and nothing by itself.
+  With a Team or Enterprise login, or on a machine with managed settings, Claude Code skips the `classic.*` and
+  `session.compact` hooks of a plugin that the organization didn't install.
 - **Mods** (`plugin/hooks/mods/`) run inside Claude Code's mod environment, not Bun or Node: no Node or Bun APIs;
   everything outside the module goes through the engine interface `$`. A failure degrades to the default behaviour
   and never blocks the person. Pure helpers live in their own files (such as `checkpoint.ts`); code that calls `$`

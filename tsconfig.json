@@ -12,7 +12,7 @@
     "resolveJsonModule": true,
     "noEmit": true
   },
-  // Not plugin/: its mods have a tsconfig that Claude Code generates; `claude plugin validate plugin` checks their types.
+  // Not plugin/: its mods use types that only Claude Code has; `claude plugin validate --strict plugin` checks them.
   "include": ["server/**/*", "scripts/**/*"],
   "exclude": ["node_modules", "dist", "scripts/vector-benchmark.ts", "scripts/lancedb-extract.ts"]
 }

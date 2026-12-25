@@ -1,7 +1,7 @@
 /**
  * Pure helpers for the vector-memory waypoint checkpoints: the drafting
- * prompt, parsing the draft, and reading MCP results. Everything that calls
- * the engine lives in index.ts (the validator follows `$` within one file).
+ * prompt, parsing the draft, reading MCP results, and the wording around a
+ * recalled waypoint. Everything that calls the engine lives in index.ts (the validator follows `$` within one file).
  */
 
 /** `metadata.type` values `store_memories` documents. */
@@ -209,8 +209,10 @@ export function storedMemoryIds(text: string): string[] {
 }
 
 /** The toast after a save: what was stored. */
+export const memoriesText = (count: number): string => `${count} ${count === 1 ? "memory" : "memories"}`;
+
 export function savedToast(isWaypoint: boolean, memoryCount: number): string {
-  const memories = `${memoryCount} ${memoryCount === 1 ? "memory" : "memories"}`;
+  const memories = memoriesText(memoryCount);
   if (!isWaypoint) {
     return memoryCount === 0
       ? "Vector Memory: nothing new worth remembering"

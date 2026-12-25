@@ -1,6 +1,7 @@
 /**
- * vector-memory mods (Claude Code function hooks): waypoint checkpoints and
- * file-based memory sync.
+ * vector-memory mods (Claude Code function hooks): waypoint checkpoints,
+ * waypoint loading and conversation indexing at a session's start, the rows
+ * that say what happened, and file-based memory sync.
  *
  * A checkpoint is what `/waypoint:set` does: the model reviews the session
  * (a fork of the conversation), its memories are stored (`store_memories`),
@@ -27,8 +28,10 @@
  * it, `never` leaves it. A waypoint saved at the /clear just run is loaded
  * unasked, whatever the option says. A new background session does this at its
  * first prompt, and only while someone has it open. A new session with nobody
- * there (-p and the SDK too) starts fresh, whatever the option says; so does a
- * /clear in a background session nobody has open. The SDK's /clear loads it.
+ * there (-p and the SDK too) starts fresh, whatever the option says. When no
+ * waypoint was saved at it, a /clear in a background session nobody has open
+ * starts fresh too, and the SDK's /clear loads the waypoint, except under
+ * `never`.
  * New and changed conversations of the project are indexed at the same
  * moments. Rows in the transcript say what happened.
  *
@@ -42,8 +45,9 @@
  * Per the `fileMemorySync` option.
  *
  * Every failure degrades to the command, compaction or start running as usual.
- * Loaded by Claude Code versions with mods (via `modules` in hooks.json);
- * others ignore it.
+ * Loaded by Claude Code versions with mods (via `modules` in hooks.json). The
+ * empty `hooks` there is for versions without them, which may report a file
+ * that lacks the key.
  */
 
 import type { EngineInterface, Hook, Register, SessionMessage, ToolCallResult } from "claude-code";
@@ -204,7 +208,7 @@ async function fetchWaypoint($: EngineInterface, server: string): Promise<string
 // The waypoint just saved as a message for the conversation, headed by `how` it got
 // there. A project has one waypoint, so another session may have replaced it since:
 // null when the one read back isn't the one with this `summary`.
-async function loadCheckpoint(
+async function readBackSavedWaypoint(
   $: EngineInterface,
   server: string,
   summary: string,
@@ -273,7 +277,8 @@ async function proceedWithoutSaving(
   }
 }
 
-// Asks whether to load the waypoint. Dismissing the question loads it.
+// Asks whether to load the waypoint. Dismissing the question loads it, which is what
+// happened before there was a question.
 async function askToLoad($: EngineInterface, facts: WaypointFacts): Promise<boolean> {
   try {
     const answer = await $.ui.ask(loadQuestion(facts, await $.clock.now()), {
@@ -382,10 +387,10 @@ async function connectWhenReady($: EngineInterface): Promise<{ server: string } 
 // `component` is the part of the row's name after the dot. `-p` and the SDK have nobody to
 // show it to, so a problem is logged as well.
 async function report($: EngineInterface, line: StatusLine): Promise<void> {
-  if (line.mark === "problem") $.ui.log(`${LABEL}: ${statusText(line)}`, { to: "debug" });
+  if (line.mark === "problem") $.ui.log(`${LABEL}: ${line.text}`, { to: "debug" });
   try {
     if ((await $.session.surfaces()).length === 0) return;
-    await $.session.append({
+    const added = await $.session.append({
       message: {
         type: "system",
         content: [{ type: "text", text: statusText(line) }],
@@ -393,10 +398,15 @@ async function report($: EngineInterface, line: StatusLine): Promise<void> {
         data: line,
       },
     });
+    if ("deny" in added) throw new Error(`refused: ${added.deny}`);
   } catch (err) {
-    $.ui.log(`${LABEL}: ${statusText(line)} (not shown: ${errorMessage(err)})`, { to: "debug" });
+    $.ui.log(`${LABEL}: ${line.text} (not shown: ${errorMessage(err)})`, { to: "debug" });
   }
 }
+
+// One run at a time, so that a /clear during a long one doesn't index the same
+// conversations twice.
+let indexing: Promise<void> = Promise.resolve();
 
 async function indexConversations($: EngineInterface, server: string): Promise<void> {
   try {
@@ -406,6 +416,7 @@ async function indexConversations($: EngineInterface, server: string): Promise<v
     const text = resultText(reply);
     const line = indexingLine({ isError: reply.isError === true, text });
     if (line === null) return;
+    // The row names only the first error, cut short.
     if (line.mark === "problem") $.ui.log(`${LABEL}: index_conversations: ${text}`, { to: "debug" });
     await report($, line);
   } catch (err) {
@@ -420,10 +431,13 @@ type WaypointPlan =
   | "mention" // tells the person that there is one, and leaves it
   | "ignore"; // doesn't read it
 
-async function decide($: EngineInterface, plan: WaypointPlan, facts: WaypointFacts): Promise<WaypointOutcome> {
+type ReadingPlan = Exclude<WaypointPlan, "ignore">;
+
+async function offerWaypoint($: EngineInterface, plan: ReadingPlan, facts: WaypointFacts): Promise<WaypointOutcome> {
   if (plan === "load") return "loaded";
+  if (plan === "mention") return "not-offered";
   // Connecting and reading take a moment, in which the session may have been left.
-  if (plan !== "ask" || !(await isSomeoneThere($))) return "not-offered";
+  if (!(await isSomeoneThere($))) return "not-offered";
   return (await askToLoad($, facts)) ? "loaded" : "declined";
 }
 
@@ -438,7 +452,7 @@ async function addWaypoint($: EngineInterface, text: string): Promise<void> {
 async function bringWaypoint(
   $: EngineInterface,
   server: string,
-  plan: WaypointPlan,
+  plan: ReadingPlan,
   isOutdated: () => boolean
 ): Promise<void> {
   try {
@@ -450,21 +464,28 @@ async function bringWaypoint(
     }
 
     const facts = waypointFacts(text);
-    const outcome = await decide($, plan, facts);
+    const outcome = await offerWaypoint($, plan, facts);
     if (isOutdated()) return;
     if (outcome === "loaded") await addWaypoint($, waypointContext(text, facts));
     await report($, waypointLine(outcome, facts, await $.clock.now()));
   } catch (err) {
-    await report($, waypointProblemLine(errorMessage(err)));
+    if (isOutdated()) $.ui.log(`${LABEL}: waypoint not loaded: ${errorMessage(err)}`, { to: "debug" });
+    else await report($, waypointProblemLine(errorMessage(err)));
   }
 }
 
 // Everything a session's beginning does with the server: indexes its conversations and
 // brings the waypoint. Resolves when the waypoint is in the conversation or won't be, and
-// never rejects. It plans once the server is there, because a starting session doesn't
-// know yet what it draws on. A later session start makes it stop.
-async function beginSession($: EngineInterface, makePlan: () => Promise<WaypointPlan>): Promise<void> {
-  const start = sessionStarts;
+// never rejects. It calls `makePlan` once the server is there, because a starting session
+// doesn't know yet what it draws on; at a first prompt the plan is already made. `start` is
+// the number of the session start it works for: a later one stops the work on the
+// waypoint, and an answer given after it is ignored. Indexing goes on and still shows its
+// row, because that is about the project.
+async function beginSession(
+  $: EngineInterface,
+  start: number,
+  makePlan: () => Promise<WaypointPlan>
+): Promise<void> {
   const isOutdated = () => start !== sessionStarts;
   try {
     const connected = await connectWhenReady($);
@@ -474,9 +495,10 @@ async function beginSession($: EngineInterface, makePlan: () => Promise<Waypoint
       return;
     }
 
-    void indexConversations($, connected.server);
+    const { server } = connected;
+    indexing = indexing.then(() => indexConversations($, server));
     const plan = await makePlan();
-    if (plan !== "ignore") await bringWaypoint($, connected.server, plan, isOutdated);
+    if (plan !== "ignore") await bringWaypoint($, server, plan, isOutdated);
   } catch (err) {
     $.ui.log(`${LABEL}: session start failed: ${errorMessage(err)}`, { to: "debug" });
   }
@@ -485,16 +507,20 @@ async function beginSession($: EngineInterface, makePlan: () => Promise<Waypoint
 const beginAtStart: Hook<"classic.SessionStart"> = async ($, e, next) => {
   const started = await next(e);
   const { source } = e;
+  if (source === "compact") return started; // the same conversation goes on
+
+  const start = ++sessionStarts;
   const wasSavedAtClear = isSavedAtClear;
   isSavedAtClear = false;
-  sessionStarts++;
   waypointWork = Promise.resolve();
   // A background session begins at its first prompt, in beginAtFirstPrompt.
   isFirstPromptPending = source === "startup" && (await sessionPresence($)).kind === "background";
   if (isFirstPromptPending || (source !== "startup" && source !== "clear")) return started;
 
   // Not awaited: the server can't be called until this hook has returned.
-  const work = beginSession($, () => planAtStart($, source, wasSavedAtClear));
+  const work = beginSession($, start, () => planAtStart($, source, wasSavedAtClear));
+  // The plan isn't known yet, so prompts wait unless the option already rules a waypoint
+  // out, as planAtStart does. That is why `-p` waits for the server too.
   if (wasSavedAtClear || loadCheckpointMode !== "never") waypointWork = work;
   return started;
 };
@@ -526,15 +552,18 @@ async function planAtFirstPrompt($: EngineInterface): Promise<WaypointPlan> {
 }
 
 async function beginAtFirstPrompt($: EngineInterface): Promise<void> {
+  const start = sessionStarts;
   const plan = await planAtFirstPrompt($);
-  const work = beginSession($, () => Promise.resolve(plan));
+  if (start !== sessionStarts) return;
+  const work = beginSession($, start, () => Promise.resolve(plan));
   if (plan === "ask" || plan === "load") waypointWork = work;
 }
 
-// Claude Code lets a hook wait for 10 s (40 s in some builds) and then sends the prompt on.
+// Claude Code lets a hook wait for 40 s of its own time (10 s before 2.1.339) and then
+// sends the prompt on.
 // The waypoint of a person who answers later joins the turn that is running.
 const holdForWaypoint: Hook<"prompt.submit"> = async ($, e, next) => {
-  if (e.isMeta) return next(e);
+  if (e.isMeta) return next(e); // queued by Claude Code itself, not the person's first prompt
   if (isFirstPromptPending) {
     isFirstPromptPending = false;
     await beginAtFirstPrompt($);
@@ -576,7 +605,7 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
   // not load back, it compacts after all.
   if (decision.kind === "instead" && summary !== null && server !== null) {
     try {
-      const waypoint = await loadCheckpoint($, server, summary, "saved in place of compaction; the conversation before it was cleared");
+      const waypoint = await readBackSavedWaypoint($, server, summary, "saved in place of compaction; the conversation before it was cleared");
       if (waypoint) {
         $.ui.toast(`${savedToast(true, memoryCount)}; conversation cleared to the waypoint`);
         return { messages: [waypoint] };
@@ -600,7 +629,7 @@ const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) =
   }
 
   try {
-    const waypoint = await loadCheckpoint($, server, summary, "checkpoint saved automatically before compaction");
+    const waypoint = await readBackSavedWaypoint($, server, summary, "checkpoint saved automatically before compaction");
     if (waypoint) {
       $.ui.toast(`${savedToast(true, memoryCount)} and reloaded across compaction`);
       return { ...compacted, messages: [...compacted.messages, waypoint] };

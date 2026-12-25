@@ -20,7 +20,8 @@ import {
 const NOW = Date.parse("2026-10-06T12:00:00.000Z");
 const WAYPOINT = "# Waypoint - /repo\n**Date:** 2026-10-06 11:00 | **Branch:** feat/y\n\n## Summary\nNewer.";
 // The wording of handleIndexConversations in the server's handlers.ts.
-const indexed = (count: number, errors = "- No errors") =>
+const NO_ERRORS = "- No errors";
+const indexed = (count: number, errors: string) =>
   `Indexing complete:\n- Indexed: ${count} sessions\n- Skipped: 4 sessions (unchanged)\n${errors}`;
 const OTHER_CONTEXT = "Some other hook's context.";
 const VERSION = "2.1.358";
@@ -55,7 +56,8 @@ interface World {
   takesRows: boolean;
   waypoint: Reply;
   indexing: Reply;
-  // What happens while the first prompt waits for the session to be opened.
+  // What happens while the mod sleeps: between two tries to connect, or while the first
+  // prompt waits for the session to be opened.
   onSleep: () => void;
   // What happens while the waypoint is read.
   onFetch: () => void;
@@ -73,7 +75,7 @@ const terminal = (): World => ({
   refusal: null,
   takesRows: true,
   waypoint: { isError: false, text: WAYPOINT },
-  indexing: { isError: false, text: indexed(0) },
+  indexing: { isError: false, text: indexed(0, NO_ERRORS) },
   onSleep: () => {},
   onFetch: () => {},
 });
@@ -222,7 +224,7 @@ describe("session start helpers", () => {
 
   test("asks with the waypoint's age and branch", async () => {
     expect(loadQuestion(waypointFacts(WAYPOINT), NOW)).toBe("Load the waypoint saved 1h ago (feat/y) into this session?");
-    expect(loadQuestion(waypointFacts("no date line"), NOW)).toBe("Load the waypoint last saved into this session?");
+    expect(loadQuestion(waypointFacts("no date line"), NOW)).toBe("Load the latest waypoint into this session?");
   });
 
   test("frames the waypoint as reference data for the model", async () => {
@@ -244,8 +246,8 @@ describe("session start helpers", () => {
   test("says what indexing did, and nothing when nothing changed", async () => {
     const reply = (text: string) => indexingLine({ isError: false, text });
 
-    expect(reply(indexed(0))).toBe(null);
-    expect(reply(indexed(1))).toEqual({ mark: "done", text: "Indexed 1 conversation", detail: null });
+    expect(reply(indexed(0, NO_ERRORS))).toBe(null);
+    expect(reply(indexed(1, NO_ERRORS))).toEqual({ mark: "done", text: "Indexed 1 conversation", detail: null });
     expect(reply(indexed(12, "- Errors: 2\n  - abc: model not found\n  - def: disk full"))).toEqual({
       mark: "problem",
       text: "Indexed 12 conversations",
@@ -414,6 +416,34 @@ describe("a terminal session's start", () => {
     });
   }
 
+  test("doesn't report a failure of an earlier start in the resumed conversation", async ($, on) => {
+    const world = { ...terminal(), waypoint: { isError: true, text: "database is locked" } };
+    const later: Promise<unknown>[] = [];
+    world.onFetch = () => later.push(start($, "resume"));
+    const h = harness(on, world);
+
+    await start($, "startup");
+    await until(() => later.length > 0);
+    await Promise.all(later);
+    await pause(50);
+
+    expect(h.shown).toEqual([]);
+  });
+
+  test("still loads the waypoint when the conversation is compacted meanwhile", async ($, on) => {
+    const world = { ...terminal(), answers: [ANSWER.load] };
+    const later: Promise<unknown>[] = [];
+    world.onFetch = () => later.push(start($, "compact"));
+    const h = harness(on, world);
+
+    await start($, "startup");
+    await until(() => h.shown.length > 0);
+
+    expect(later.length).toBe(1);
+    expect(h.shown).toEqual([LOADED]);
+    expect(h.given.length).toBe(1);
+  });
+
   test("tries again until the session is ready", async ($, on) => {
     const h = harness(on, { ...terminal(), notReadyTimes: 3, answers: [ANSWER.load] });
 
@@ -496,7 +526,7 @@ describe("a prompt that no waypoint can come with", () => {
 
 describe("a session with nobody to ask (-p, SDK)", () => {
   test("starts fresh, indexes, and shows nothing", async ($, on) => {
-    const h = harness(on, { ...headless(), indexing: { isError: false, text: indexed(2) } });
+    const h = harness(on, { ...headless(), indexing: { isError: false, text: indexed(2, NO_ERRORS) } });
 
     await start($, "startup");
     await submit($, "Do the thing.");
