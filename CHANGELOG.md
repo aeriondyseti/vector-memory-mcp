@@ -17,7 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Files without frontmatter `name` or a body are skipped; a failed sync is logged and never affects the tool call. New `fileMemorySync` option (`on` | `off`, default `on`).
 
 ### Changed
-- **Agents are told to search and save on their own initiative**: the server's instructions, which load in every session, and the `vector-memory-usage` skill now say when to save without being asked, and the instructions also say when to search. They also say how to change what is stored: correct a memory of the same project, store a changed decision or preference anew, and never change or delete another project's memory. (skill-tool-names)
+- **Agents are told to search and save on their own initiative**: the server's instructions, which load in every session, and the `vector-memory-usage` skill now say when to save without being asked, and the instructions also say when to search. They also say how to change what is stored: correct a memory of the same project, store a changed decision or preference anew, and leave another project's memory alone unless the user asks. (skill-tool-names)
 - **Agents save and load a waypoint when asked, not by themselves**: the descriptions of `set_waypoint` and `get_waypoint` told them to do so at the end and start of every session, which worked against a choice to start fresh. (skill-tool-names)
 - **Skills name tools by their short names** (`search_memories`, not `mcp__vector-memory__search_memories`), because the prefix depends on how the server is installed and was wrong for the plugin. (skill-tool-names)
 

@@ -161,8 +161,7 @@ export class MemoryRepository {
   }
 
   // Writes the memory and retires the live ones with its key as one step. As two, of two
-  // memories saved with one key at once, each could retire the other. Takes the write
-  // lock first, so another process waits instead of failing.
+  // memories saved with one key at once, each could retire the other.
   insertAndSupersede(memory: Memory, key: string): string[] {
     return this.db
       .transaction(() => {
