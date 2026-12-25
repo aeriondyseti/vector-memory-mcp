@@ -6,7 +6,7 @@ import { basename } from "path";
  *
  * This exact function must be used everywhere a project value is produced or
  * compared — memory stamping, waypoint ID hashing, search filters, the
- * consolidation re-key, and the hooks' `?project=` param — so values join
+ * consolidation re-key, and the `?project=` param of the HTTP routes — so values join
  * byte-for-byte across subsystems.
  */
 export function normalizeProject(value: string): string {

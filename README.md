@@ -111,7 +111,7 @@ You: "Save context for next session"
 Assistant: [calls set_waypoint with summary, completed items, next steps]
 ```
 
-**Automatic checkpoints** (plugin, on Claude Code builds with the mod system).
+**Automatic checkpoints** (plugin).
 At the moments context would otherwise be lost, the plugin does what
 `/waypoint:set` does: from one prompt-cached fork of the conversation it
 drafts memories worth keeping and a waypoint, stores the memories, then saves
@@ -145,8 +145,8 @@ When:
   `exitCheckpoint` to `always` or `never` to skip the question.
 - **Session start and after `/clear`**: when a waypoint exists, you're asked
   *"Load the waypoint saved 2h ago (feat/x) into this session?"*: *Load
-  waypoint* or *Start fresh*. Dismissing the question loads it. A waypoint you
-  just chose to save at `/clear` loads without asking again. Set
+  waypoint* or *Start fresh*. Dismissing the question loads it. A waypoint
+  just saved at `/clear` loads without asking, whatever `loadCheckpoint` says. Set
   `loadCheckpoint` to `always` or `never` to skip the question. A new
   background session is asked at its first prompt instead, and only if you
   have it open then (Ctrl+Enter in the agents view). After `/clear`, a
@@ -157,8 +157,22 @@ When:
 If drafting or saving fails, `/compact` and `/clear` ask whether to continue
 anyway; an auto-compaction proceeds unchanged. A waypoint is still saved when
 its memories fail to store, just without the links. Exits that bypass the command (ctrl+c, ctrl+d) are
-not checkpointed. Older Claude Code builds ignore the mod and keep the classic
-hooks.
+not checkpointed.
+
+**The "Vector Memory" boxes** (plugin). At a session's start and after
+`/clear`, small boxes in the terminal say what happened: whether the waypoint
+was loaded, not loaded, not offered or not found, how many conversations were
+indexed, or what failed. New and changed conversations of the project are
+indexed in the background. With `loadCheckpoint` set to `never`, nothing is
+said about the waypoint, unless one was just saved at `/clear`.
+
+Everything the plugin does by itself runs as a Claude Code mod, and needs
+Claude Code 2.1.333 or later. Where mods are turned off, you still get the
+memory tools and the skills: load and save waypoints with `/waypoint:get` and
+`/waypoint:set`. With a Team or Enterprise login, or on a machine with managed settings,
+Claude Code skips the plugin's hooks for a session's start and for compaction,
+unless an administrator installs the plugin as the organization's own, through
+managed settings.
 
 **Conversation history** (requires `--enable-history`):
 ```

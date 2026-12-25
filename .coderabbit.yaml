@@ -17,7 +17,7 @@ reviews:
     - "!.github/**"
 
   path_instructions:
-    - path: "**/*.ts"
+    - path: "**/*.{ts,tsx}"
       instructions: |
         Runtime: Bun (not Node.js) for server/, scripts/ and tests/. Use bun:sqlite, Bun.file(), Bun.serve(), etc.
         Module resolution: Bundler — relative imports have no .js extension.
@@ -28,23 +28,15 @@ reviews:
     - path: "server/**/*.ts"
       instructions: |
         Files: kebab-case. Classes: PascalCase. Functions: camelCase. Constants: SCREAMING_SNAKE_CASE.
-        Object dictionaries used as namespaces (ansi, icon) use camelCase — not SCREAMING_SNAKE.
+        Object dictionaries used as namespaces use camelCase — not SCREAMING_SNAKE.
         server/core/ contains all business logic, db, and type definitions.
         server/transports/ contains the MCP (stdio) and HTTP/SSE transport layers.
-        server/utils/ is used by the server only; the plugin never imports from server/.
-    - path: "plugin/**/*.ts"
+        The plugin never imports from server/.
+    - path: "plugin/**/*.{ts,tsx}"
       instructions: |
         plugin/ ships separately (installed from a marketplace; only plugin/ is copied to the user's
-        machine), so it must stay self-contained: no imports from server/. Utilities it shares with the
-        server (ANSI codes, icons, message builders) are deliberately duplicated in
-        plugin/hooks/scripts/hooks-lib.ts. npm packages the hooks need go in plugin/package.json,
-        never the root package.json.
-    - path: "plugin/hooks/scripts/**/*.ts"
-      instructions: |
-        Classic Claude Code command hooks: standalone Bun processes started per event, reading the
-        hook input on stdin. They reach the MCP server over HTTP, discovering it via a per-project
-        lockfile (discoverServer in hooks-lib.ts).
-    - path: "plugin/hooks/mods/**/*.ts"
+        machine), so it must stay self-contained: no imports from server/ and no npm packages.
+    - path: "plugin/hooks/mods/**/*.{ts,tsx}"
       instructions: |
         Claude Code hooks modules ("mods"), loaded via `modules` in plugin/hooks/hooks.json. They run
         inside Claude Code's own mod environment, not Bun or Node: no Node/Bun APIs, no DOM; everything
@@ -52,7 +44,7 @@ reviews:
         MCP server, $.ui, $.clock). Hooks are `($, e, next)`; a failure must degrade to the default
         behaviour (`.catch(($, e, next) => next(e))`), never block the person.
         Pure helpers live in separate files (e.g. checkpoint.ts); code that calls `$` stays in index.ts.
-        Tests (*.test.ts here) use `claude-code/testing` and run with `claude plugin test plugin`,
+        Tests (*.test.ts and *.test.tsx here) use `claude-code/testing` and run with `claude plugin test plugin`,
         not bun:test.
     - path: "tests/**/*.ts"
       instructions: |

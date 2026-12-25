@@ -83,38 +83,24 @@ rm -rf "$FRESH"
 
 ---
 
-## B. Plugin Hook Integration
+## B. Plugin hooks
 
-Tests the cc-plugins vector-memory plugin hooks (session-start banner, waypoint resume).
+The plugin's mod, in Claude Code 2.1.333 or later. Unless a check says otherwise, use a project with a saved waypoint
+and an earlier conversation. Load this repo's plugin with `claude --plugin-dir "$PACKAGE_DIR/plugin"`.
 
-**Prerequisite:** cc-plugins vector-memory plugin installed or symlinked into your hooks.
-
-```bash
-# 1. Open a repo that has a .vector-memory/ directory
-cd $PACKAGE_DIR   # or any repo with the plugin configured
-claude
-```
-
-- [ ] Session-start hook fires on entry
-- [ ] Banner displays either waypoint info or "fresh session" message
-- [ ] No errors in hook output
-
-```
-# 2. Set a waypoint inside Claude Code
-> /vector-memory:waypoint-set
-```
-
-- [ ] Waypoint set confirmation displayed
-- [ ] No errors
-
-```
-# 3. Clear session and re-enter
-> /clear
-```
-
-- [ ] Session-start hook fires again
-- [ ] Banner now shows the waypoint you just set
-- [ ] Referenced memories (if any) are displayed in the banner
+- [ ] A new terminal session asks whether to load the waypoint, before any prompt
+- [ ] *Load waypoint*: the box says "Waypoint loaded" with its age and branch, and Claude knows its content at the first
+  prompt
+- [ ] *Start fresh*: the box says "Waypoint not loaded", and Claude doesn't know it
+- [ ] The box says how many conversations were indexed, when any were new
+- [ ] `claude "<a prompt>"`, with the question left open for a minute, then *Load waypoint*: Claude knows it in that turn
+  or the next one
+- [ ] *Load waypoint*, then `/resume` to another conversation: Claude doesn't know the waypoint there
+- [ ] `/clear` asks to save, then loads the waypoint just saved without asking again
+- [ ] A project without a waypoint: the box says so, and nothing is asked
+- [ ] With the server turned off in `/mcp`: the box says that it isn't connected, and prompts still work
+- [ ] In the agents view, Ctrl+Enter asks and Enter doesn't
+- [ ] `claude -p` starts fresh and prints no box
 
 ---
 

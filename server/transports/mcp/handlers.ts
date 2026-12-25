@@ -691,6 +691,7 @@ export async function handleGetWaypoint(
   const project = asOptionalString(args?.project);
   const waypoint = await service.getLatestWaypoint(project);
 
+  // The plugin reads this wording, in released versions too (tests/plugin-contract.test.ts).
   if (!waypoint) {
     return {
       content: [{ type: "text", text: "No stored waypoint found." }],
@@ -730,6 +731,7 @@ function requireConversationService(
 ): { service: ConversationHistoryService } | { error: CallToolResult } {
   const conversationService = service.getConversationService();
   if (!conversationService) {
+    // The plugin reads this wording, in released versions too (tests/plugin-contract.test.ts).
     return {
       error: errorResult(
         "Conversation history indexing is not enabled. Enable it with --enable-history."
@@ -756,6 +758,7 @@ export async function handleIndexConversations(
 
   const result = await conversationService.indexConversations(path, since);
 
+  // The plugin reads this wording, in released versions too (tests/plugin-contract.test.ts).
   return {
     content: [
       {

@@ -162,10 +162,6 @@ export class ConversationHistoryService {
     );
   }
 
-  private saveIndexState(sessions: IndexedSession[]): void {
-    this.repository.upsertIndexState(sessions);
-  }
-
   async indexConversations(
     path?: string,
     since?: Date
@@ -205,7 +201,6 @@ export class ConversationHistoryService {
     let skipped = 0;
     const errors: string[] = [];
     const details: SessionIndexDetail[] = [];
-    const updated: IndexedSession[] = [];
 
     for (const file of sessionFiles) {
       const existing = indexState.get(file.sessionId);
@@ -217,7 +212,6 @@ export class ConversationHistoryService {
 
       try {
         const state = await this.indexSession(file, indexState);
-        updated.push(state);
         indexed++;
         details.push({
           sessionId: file.sessionId,
@@ -233,7 +227,6 @@ export class ConversationHistoryService {
       }
     }
 
-    this.saveIndexState(updated);
     return { indexed, skipped, errors, details };
   }
 
@@ -258,6 +251,7 @@ export class ConversationHistoryService {
         firstMessageAt: file.lastModified,
         lastMessageAt: file.lastModified,
       };
+      await this.repository.replaceSession(session, []);
       indexState.set(file.sessionId, session);
       return session;
     }
@@ -294,10 +288,7 @@ export class ConversationHistoryService {
       project: chunk.project,
     }));
 
-    // Atomically replace old chunks with new ones
-    await this.repository.replaceSession(file.sessionId, rows);
-
-    // Update index state. Prefer the parsed project (cwd-derived) over the
+    // Prefer the parsed project (cwd-derived) over the
     // lossy directory-name decode carried by the file listing.
     const session: IndexedSession = {
       sessionId: file.sessionId,
@@ -310,6 +301,8 @@ export class ConversationHistoryService {
       firstMessageAt: messages[0].timestamp,
       lastMessageAt: messages[messages.length - 1].timestamp,
     };
+    // Conversation by conversation, so that a run that is cut short keeps its progress.
+    await this.repository.replaceSession(session, rows);
     indexState.set(file.sessionId, session);
     return session;
   }
@@ -344,7 +337,6 @@ export class ConversationHistoryService {
     };
 
     const state = await this.indexSession(file, indexState);
-    this.saveIndexState([state]);
 
     return { success: true, chunkCount: state.chunkCount };
   }

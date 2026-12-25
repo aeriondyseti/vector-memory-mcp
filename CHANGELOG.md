@@ -17,22 +17,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Files without frontmatter `name` or a body are skipped; a failed sync is logged and never affects the tool call. New `fileMemorySync` option (`on` | `off`, default `on`).
 
 ### Changed
+- **BREAKING: the plugin's hooks run only as a Claude Code mod**: the command hooks for session start and `/clear` are gone, and the mod does their work through its MCP connection. That needs Claude Code 2.1.333 or later. Where mods are turned off, the plugin no longer loads waypoints or indexes conversations by itself; its tools and skills still work. With a Team or Enterprise login, or on a machine with managed settings, Claude Code skips the hooks for a session's start and for compaction unless an administrator installs the plugin as the organization's own, through managed settings. (retire-classic-hooks)
+- **The "Vector Memory" boxes say what happened**: whether a waypoint was loaded, not loaded, not offered or not found, how many conversations were indexed, or what failed. Before, the box said "Waypoint loaded" before you answered the question, even when you then declined it. (retire-classic-hooks)
+- **A session's start no longer waits for the server**: the waypoint is read and conversations are indexed in the background. Only the first prompt waits, and only when a waypoint may still come. (retire-classic-hooks)
 - **Agents are told to search and save on their own initiative**: the server's instructions, which load in every session, and the `vector-memory-usage` skill now say when to save without being asked, and the instructions also say when to search. They also say how to change what is stored: correct a memory of the same project, store a changed decision or preference anew, and leave another project's memory alone unless the user asks. (skill-tool-names)
 - **Agents save and load a waypoint when asked, not by themselves**: the descriptions of `set_waypoint` and `get_waypoint` told them to do so at the end and start of every session, which worked against a choice to start fresh. (skill-tool-names)
 - **Skills name tools by their short names** (`search_memories`, not `mcp__vector-memory__search_memories`), because the prefix depends on how the server is installed and was wrong for the plugin. (skill-tool-names)
 
 ### Removed
 - **BREAKING: the `waypoint:workflow` skill**: the plugin's own hooks offer to save and load waypoints, so the agent has nothing to manage. `/waypoint:set` and `/waypoint:get` stay, and asking in words still works. (skill-tool-names)
+- **The environment variable `VECTOR_MEMORY_URL`**: it told the command hooks where the server is. (retire-classic-hooks)
 
 ### Fixed
+- **Sessions that index the same conversations at once wait for each other**: before, one of them failed with "database is locked". An older version of a conversation no longer replaces a newer one. (retire-classic-hooks)
+- **Indexing that is cut short keeps its progress**: the server recorded which conversations were indexed only after the last one, so a short session could index the same ones again each time. (retire-classic-hooks)
 - **Two memories saved with the same `key` at the same time no longer hide each other**: each could mark the other as replaced, and a search then found neither. (skill-tool-names)
-- **The waypoint loads in a new session**: the session-start hook was registered for `start`, a source Claude Code never sends, so it never ran; it is now registered for `startup`. `-p` and the SDK start fresh. A background session is asked at its first prompt, and only if you have it open then (Ctrl+Enter in the agents view); otherwise it starts fresh. (session-start-hook-matcher)
-- **The session-start and `/clear` hooks no longer exit silently on some Bun versions**: on Bun 1.3.10 and 1.4.5 (not 1.3.14) they ended before doing anything, so no waypoint loaded after `/clear` either. (session-start-hook-matcher)
+- **The waypoint loads in a new session**: the session-start hook was registered for `start`, a source Claude Code never sends, so it never ran. `-p` and the SDK start fresh. A background session is asked at its first prompt, and only if you have it open then (Ctrl+Enter in the agents view); otherwise it starts fresh. (session-start-hook-matcher)
+- **The waypoint loads after `/clear` on every Bun version**: on Bun 1.3.10 and 1.4.5 (not 1.3.14) the command hooks ended before doing anything. (session-start-hook-matcher)
+- **Conversations are indexed on Windows**: the command hooks looked for them in a folder that does not exist there. (retire-classic-hooks)
 - **An auto-compaction no longer stops a background session nobody has open**: it saves a waypoint and compacts without asking. A `/clear` there starts fresh, unless it has just saved a waypoint. (session-start-hook-matcher)
-- **A new session finds its server although an earlier one left its lockfile**: the session-start hook tries again until a server answers, for up to 6.5 s and the time the checks take. (session-start-hook-matcher)
-- **A slow start no longer loses the hook's message**: after its 45 s timeout the hook stops, where it could print a second result that made Claude Code reject both. (session-start-hook-matcher)
-- **A compaction adds back only the waypoint it saved**, not one that another session of the project saved in the meantime. (session-start-hook-matcher)
-- **The hooks' message says "Waypoint found"**, not "loaded", because the waypoint may still be declined or dropped. (session-start-hook-matcher)
+- **A compaction or `/clear` loads only the waypoint it saved**, not one that another session of the project saved in the meantime. (session-start-hook-matcher, retire-classic-hooks)
 - **Tests**: the file-memory sync test passes on Windows, and the project-filter search test no longer times out on a busy disk.
 
 ## [3.2.0] - 2026-10-15

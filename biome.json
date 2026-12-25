@@ -13,6 +13,7 @@
     "includes": [
       "server/**/*.ts",
       "plugin/**/*.ts",
+      "plugin/**/*.tsx",
       "tests/**/*.ts",
       "scripts/**/*.ts"
     ]
@@ -90,16 +91,6 @@
     },
     {
       "includes": ["scripts/**/*.ts"],
-      "linter": {
-        "rules": {
-          "suspicious": {
-            "noConsole": "off"
-          }
-        }
-      }
-    },
-    {
-      "includes": ["plugin/hooks/scripts/**/*.ts"],
       "linter": {
         "rules": {
           "suspicious": {

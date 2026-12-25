@@ -66,7 +66,8 @@ function resolvePath(path: string): string {
 export function loadConfig(overrides: ConfigOverrides = {}): Config {
   const transportMode = overrides.transportMode ?? "stdio";
   const pluginMode = overrides.pluginMode ?? false;
-  // HTTP enabled only in plugin mode (hooks need it). --no-http overrides.
+  // HTTP is on only in plugin mode, for the hooks of plugins released up to 3.2.0, which run
+  // this server as @latest (see globalLockPath); newer ones use MCP. --no-http overrides.
   // Force HTTP on if transport mode requires it, regardless of plugin mode.
   const enableHttp = overrides.enableHttp
     ?? (transportMode === "http" || transportMode === "both" || pluginMode);

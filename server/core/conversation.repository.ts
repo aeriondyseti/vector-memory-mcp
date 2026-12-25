@@ -55,27 +55,27 @@ export class ConversationRepository {
 
   upsertIndexState(sessions: IndexedSession[]): void {
     if (sessions.length === 0) return;
-    const upsert = this.db.prepare(
-      `INSERT OR REPLACE INTO conversation_index_state
-        (session_id, file_path, project, last_modified, chunk_count, message_count, indexed_at, first_message_at, last_message_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    );
-    const tx = this.db.transaction(() => {
-      for (const s of sessions) {
-        upsert.run(
-          s.sessionId,
-          s.filePath,
-          s.project,
-          s.lastModified,
-          s.chunkCount,
-          s.messageCount,
-          s.indexedAt.getTime(),
-          s.firstMessageAt.getTime(),
-          s.lastMessageAt.getTime()
-        );
-      }
-    });
-    tx();
+    this.db.transaction(() => sessions.forEach((session) => this.writeIndexState(session)))();
+  }
+
+  private writeIndexState(session: IndexedSession): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO conversation_index_state
+          (session_id, file_path, project, last_modified, chunk_count, message_count, indexed_at, first_message_at, last_message_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        session.sessionId,
+        session.filePath,
+        session.project,
+        session.lastModified,
+        session.chunkCount,
+        session.messageCount,
+        session.indexedAt.getTime(),
+        session.firstMessageAt.getTime(),
+        session.lastMessageAt.getTime()
+      );
   }
 
   countIndexState(): number {
@@ -172,11 +172,15 @@ export class ConversationRepository {
         .run(sessionId);
     });
 
-    tx();
+    // It reads before it writes, and SQLite lets only a transaction that takes the write
+    // lock first wait for another process.
+    tx.immediate();
   }
 
+  // Replaces a conversation's chunks and records what was indexed, as one step. Leaves both
+  // alone when another process has indexed a newer version of the transcript meanwhile.
   async replaceSession(
-    sessionId: string,
+    session: IndexedSession,
     rows: Array<{
       id: string;
       vector: number[];
@@ -208,7 +212,13 @@ export class ConversationRepository {
       `INSERT INTO conversation_history_fts (id, content) VALUES (?, ?)`
     );
 
+    const { sessionId } = session;
     const tx = this.db.transaction(() => {
+      const newer = this.db
+        .prepare("SELECT 1 FROM conversation_index_state WHERE session_id = ? AND last_modified > ?")
+        .get(sessionId, session.lastModified);
+      if (newer !== null) return;
+
       // Delete old chunks first
       const idRows = this.db
         .prepare(`SELECT id FROM conversation_history WHERE session_id = ?`)
@@ -250,9 +260,12 @@ export class ConversationRepository {
         deleteFts.run(row.id);
         insertFts.run(row.id, row.content);
       }
+      this.writeIndexState(session);
     });
 
-    tx();
+    // It reads before it writes, and SQLite lets only a transaction that takes the write
+    // lock first wait for another process.
+    tx.immediate();
   }
 
   /**

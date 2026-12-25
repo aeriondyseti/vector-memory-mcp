@@ -46,7 +46,10 @@ function createMockRepository(): ConversationRepository {
   return {
     insertBatch: mock(() => Promise.resolve()),
     deleteBySessionId: mock(() => Promise.resolve()),
-    replaceSession: mock(() => Promise.resolve()),
+    replaceSession: mock((session: IndexedSession) => {
+      state.set(session.sessionId, session);
+      return Promise.resolve();
+    }),
     findHybrid: mock(() => Promise.resolve([])),
     loadIndexState: mock(() => new Map(state)),
     upsertIndexState: mock((sessions: IndexedSession[]) => {
@@ -126,6 +129,37 @@ describe("ConversationHistoryService", () => {
       const result = await service.indexConversations();
       expect(result.indexed).toBe(0);
       expect(result.skipped).toBe(0);
+    });
+
+    test("keeps the progress of a run that is cut short", async () => {
+      const mockRepo = createMockRepository();
+      const files = ["session-1", "session-2"].map((sessionId) => ({
+        filePath: `/tmp/${sessionId}.jsonl`,
+        sessionId,
+        project: "test-project",
+        lastModified: new Date("2026-03-03T12:00:00Z"),
+      }));
+      const parser = createMockParser(files, [makeMessage(0)]);
+      const cutShort = new Promise<void>((resolve) => {
+        parser.parse = mock((filePath: string) => {
+          if (filePath.includes("session-1")) return Promise.resolve([makeMessage(0)]);
+          resolve();
+          return new Promise<ParsedMessage[]>(() => {}); // the server stops here
+        });
+      });
+      const service = new ConversationHistoryService(
+        mockRepo,
+        createMockEmbeddings(),
+        makeConfig(),
+        dbPath,
+        parser
+      );
+
+      void service.indexConversations();
+      await cutShort;
+
+      const { sessions } = await service.listIndexedSessions();
+      expect(sessions.map((s) => s.sessionId)).toEqual(["session-1"]);
     });
 
     test("indexes new session files", async () => {
@@ -238,7 +272,10 @@ describe("ConversationHistoryService", () => {
       expect(result.indexed).toBe(1);
       expect(result.skipped).toBe(0);
       // Should have atomically replaced old chunks with new ones
-      expect(mockRepo.replaceSession).toHaveBeenCalledWith("session-1", expect.any(Array));
+      expect(mockRepo.replaceSession).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: "session-1" }),
+        expect.any(Array)
+      );
     });
 
     test("handles parse errors gracefully", async () => {
@@ -418,7 +455,10 @@ describe("ConversationHistoryService", () => {
       expect(result.success).toBe(true);
       expect(result.chunkCount).toBeGreaterThan(0);
       // Should have called replaceSession for the re-index
-      expect(mockRepo.replaceSession).toHaveBeenCalledWith("session-1", expect.any(Array));
+      expect(mockRepo.replaceSession).toHaveBeenCalledWith(
+        expect.objectContaining({ sessionId: "session-1" }),
+        expect.any(Array)
+      );
     });
   });
 
@@ -609,7 +649,6 @@ describe("ConversationHistoryService", () => {
 
       await service.indexConversations("/tmp");
 
-      expect(mockRepo.upsertIndexState).toHaveBeenCalled();
       const { sessions, total } = await service.listIndexedSessions();
       expect(total).toBe(1);
       expect(sessions[0].sessionId).toBe("session-1");

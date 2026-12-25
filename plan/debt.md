@@ -15,7 +15,7 @@ The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
 
 - **Shown at session start.** Built-in: `MEMORY.md`, an index with one line per memory, up to 200 lines or 25 KB.
   Vector memory: the latest waypoint with the memories it names; no index of the rest. The old roadmap meant the
-  session-start hook to show the pinned-memory menu; the `get_session_context` tool was built for that, but no hook
+  session start to show the pinned-memory menu; the `get_session_context` tool was built for that, but no hook
   calls it (nor `proactive_context`, meant for a prompt hook too).
 - **Finding a memory.** Built-in: the model sees its title in the index. Vector memory: the model has to think of
   searching.
@@ -26,6 +26,11 @@ The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
   ways weren't checked.
 - **Both on at once.** `SERVER_INSTRUCTIONS` tells the model not to use file-based notes, and Claude Code's own prompt
   tells it to. File-memory sync copies the memories but leaves that conflict.
+
+- **Two kinds of built-in memory.** In some sessions of Claude Code 2.1.358 it is no longer files but notes in the
+  person's account, which the model lists and reads through an MCP tool and could not write in the session that showed it
+  (seen by another agent, 2026-12-24). Other sessions still use files. By reading the code, file-memory sync would do
+  nothing in the first kind; nobody has tested that.
 
 Not established: what each system shows after a resume, after a compaction or in a subagent, and what each costs in
 tokens.
@@ -38,8 +43,7 @@ well as with it on. The ideas `import-file-memories-on-first-run` and `keyword-t
 
 **Why it waits.** Recorded, not started.
 
-Concerns `server/transports/mcp/server.ts`, `server/transports/mcp/tools.ts`, `plugin/hooks/scripts/session-start.ts`,
-`plugin/hooks/scripts/session-clear.ts` and `plugin/hooks/mods/`. Source: Kevin, 2026-12-23. Worth fixing when: before
+Concerns `server/transports/mcp/server.ts`, `server/transports/mcp/tools.ts`, and `plugin/hooks/mods/`. Source: Kevin, 2026-12-23. Worth fixing when: before
 Kevin turns the built-in memory off (suggested).
 
 ## checkpoint-fails-with-nothing-to-fork
@@ -109,19 +113,6 @@ The report's starting points:
 Concerns `plugin/hooks/mods/index.ts`. Source: Kevin (branch docs/tech-debt-checkpoint-nothing-to-fork, commit
 6d8053c, not merged), 2026-10-23, and Kevin's bug report, 2026-11-03. Worth fixing when: TODO.
 
-## hook-indexing-path-on-windows
-
-**The plugin's hooks index no conversations on Windows**
-
-`projectSessionLogPath()` in `plugin/hooks/scripts/hooks-lib.ts` builds Claude Code's log folder name by replacing `/`
-in the working directory with `-`. A Windows path has `\` and a drive colon, so the hook posts a folder that doesn't
-exist. The server finds no files there and reports no error, so nothing shows. Found by reading the code.
-
-**Why it waits.** Found by the review of a docs-only change.
-
-Concerns `plugin/hooks/scripts/hooks-lib.ts`. Source: layout review 2026-12-23. Worth fixing when: now that the
-session-start hook runs in a new session (suggested).
-
 ## knn-vector-cache
 
 **In-memory vector cache for brute-force KNN**
@@ -160,11 +151,8 @@ Concerns `server/core/graph.service.ts`. Source: docs migration 2026-11-03. Wort
 
 `docs/manual-checks.md` (formerly MANUAL_SMOKE_TEST.md in docs/, moved unedited) is the 2.0 checklist. Parts
 no longer match the product: it assumes a repo-local `.vector-memory/` database (3.0 moved everything to one global
-store), tests the plugin as the old `cc-plugins` plugin rather than `plugin/` from the `aeriondyseti-plugins`
-marketplace, has a 1.x LanceDB
-migration section written for the 2.0 upgrade, and doesn't cover the 3.x plugin's automatic
-checkpoints (compaction, `/clear`, `/exit`) or file-memory sync, which `claude plugin test plugin` covers only with
-fakes.
+store), has a 1.x LanceDB migration section written for the 2.0 upgrade, and doesn't cover the plugin's checkpoints at
+compaction and `/exit` or file-memory sync, which `claude plugin test plugin` covers only with fakes.
 
 **Why it waits.** Rewriting it needs a pass through the real product; nothing runs it automatically.
 
@@ -195,6 +183,8 @@ mode would be a pure MCP server that any client uses as it pleases (just memory 
 mode enables the full stack (HTTP server, conversation indexing, waypoint system, plugin hook support). This would
 simplify the setup for users who just want semantic memory without the Claude Code integration surface, and make the
 codebase boundary between core memory and integration features more explicit.
+
+The plugin no longer needs the HTTP server: only plugins up to 3.2.0 and other clients do.
 
 Part of the split exists since that was written: HTTP is off without `--plugin` (the config also has a transport mode,
 but no flag sets it), and history indexing is off without `--enable-history`. The tool list is still one set, with
@@ -276,22 +266,6 @@ comments overnight.
 Concerns `server/core/memory.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 60. Worth
 fixing when: TODO.
 
-## session-start-waits-for-indexing
-
-**A new session waits for conversation indexing before its first prompt**
-
-Claude Code holds the first prompt until the session-start hook ends. The hook waits for the model to warm up (up to
-30 s), then for indexing (up to 30 s) and the waypoint together, although the waypoint doesn't need the indexing; at
-45 s it gives up and loads nothing. With no server it waits 6.5 s. On Windows starts took 1 to 6 s, because the hook
-indexes nothing there (`hook-indexing-path-on-windows`).
-
-**Why it waits.** No slow start has been seen, and moving the indexing out of the hook is a change of its own. Raised by
-the review of `session-start-hook-matcher`.
-
-Concerns `indexAndLoadWaypoint()` in `plugin/hooks/scripts/hooks-lib.ts`. Source: review
-2026-12-24. Worth fixing when: before `hook-indexing-path-on-windows` is fixed, which would bring the wait to Windows
-(suggested).
-
 ## smoke-test-out-of-date
 
 **`bun run smoke` fails, then hangs**
@@ -305,6 +279,22 @@ passing smoke run first.
 **Why it waits.** Found by the review of a docs-only change.
 
 Concerns `scripts/smoke-test.ts`. Source: layout review 2026-12-23. Worth fixing when: TODO.
+
+## start-hooks-skipped-in-organizations
+
+**The plugin does nothing at a session's start for people with a Team or Enterprise login**
+
+With such a login, or on a machine with managed settings, Claude Code skips the `classic.*` and `session.compact` hooks of
+a plugin that the organization didn't install (found in its docs by a review, 2026-12-25; not tried). There,
+`beginAtStart` and `checkpointBeforeCompaction` in `plugin/hooks/mods/index.ts` don't run: no waypoint is loaded, no
+conversation indexed and no compaction checkpointed. `/clear` still offers to save a waypoint there, but the session after
+it doesn't load it; `/waypoint:get` does. The command hooks that the mod replaced did load waypoints there.
+
+**Why it waits.** It needs other events to begin from (`session.start` covers a new session, but doesn't fire after
+`/clear`), and an account of that kind to try it with.
+
+Concerns `plugin/hooks/mods/index.ts`. Source: review of retire-classic-hooks, 2026-12-25. Worth fixing when: someone
+with such a login uses the plugin.
 
 ## stray-root-file
 

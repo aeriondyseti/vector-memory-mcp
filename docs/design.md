@@ -27,7 +27,7 @@ of these surfaces is MAJOR:
 
 - **MCP surface:** the tool names, parameters and result shapes in `server/transports/mcp/tools.ts`, and the
   resources in `server/transports/mcp/resources.ts`.
-- **HTTP routes** used by the plugin's hooks and other clients (`server/transports/http/server.ts`: `/health`,
+- **HTTP routes**, with the lockfiles that name the port, used by plugins up to 3.2.0 and other clients (`server/transports/http/server.ts`: `/health`,
   `/warmup`, `/search`, `/store`, `/memories/:id`, `/waypoint`, `/index-conversations`, and MCP over HTTP).
 - **Command line:** the `warmup` and `consolidate` subcommands, the flags in `server/config/index.ts`, and the
   environment variables that mirror them.
@@ -78,10 +78,15 @@ through ONNX Runtime and `@huggingface/tokenizers`.
 | `tests/` | `bun:test` suites; `tests/benchmark/` holds the quality benchmarks |
 
 **The plugin** (`plugin/`) is self-contained: Claude Code copies only this folder. `plugin/.mcp.json` runs the server
-with `bunx @aeriondyseti/vector-memory-mcp@latest`; `plugin/hooks/scripts/` are classic command hooks (session start
-and `/clear`) that reach the server over HTTP through a per-project lockfile, or `VECTOR_MEMORY_URL` when it is set;
-`plugin/hooks/mods/` is a Claude Code hooks module (automatic waypoint checkpoints at compaction, `/clear` and
-`/exit`, and file-based memory sync); `plugin/skills/` holds the waypoint and memory-usage skills. It is listed in the
+with `bunx @aeriondyseti/vector-memory-mcp@latest`; `plugin/hooks/mods/` is a Claude Code hooks module that
+reaches the server through its MCP connection. It loads waypoints and indexes conversations at a session's start and
+after `/clear`, shows what happened in the "Vector Memory" box, saves waypoint checkpoints at compaction, `/clear` and
+`/exit`, and syncs file-based memories. It needs Claude
+Code 2.1.333 or later (tested with 2.1.358). Where mods are turned off, the server and the skills still work, and none of
+these happen. With a Team or Enterprise login, or on a machine with managed settings, Claude Code skips the hooks
+for a session's start and for compaction, unless an administrator installs the plugin as the
+organization's own, through managed settings.
+`plugin/skills/` holds the waypoint and memory-usage skills. It is listed in the
 `aeriondyseti-plugins` marketplace as a `git-subdir` source pinned to a release tag.
 
 ### Knowledge graph
@@ -121,7 +126,8 @@ Through 3.2.0 and `[Unreleased]` in `CHANGELOG.md` (the changelog is the full re
 - The plugin: waypoint loading in a new session and after `/clear` (in a background session only while someone has it
   open, and for a new one at its first prompt; the mod reads whether someone has from an undocumented Claude Code
   file; without it, background sessions are never asked), automatic checkpoints (waypoint or memories only) before
-  compaction, `/clear` and `/exit`, and file-based memory sync.
+  compaction, `/clear` and `/exit`, conversation indexing at the same moments as waypoint loading, the "Vector Memory"
+  box, and file-based memory sync.
 
 ## Glossary
 
