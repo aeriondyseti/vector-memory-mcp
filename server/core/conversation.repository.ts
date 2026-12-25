@@ -172,7 +172,9 @@ export class ConversationRepository {
         .run(sessionId);
     });
 
-    tx();
+    // It reads before it writes, and SQLite lets only a transaction that takes the write
+    // lock first wait for another process.
+    tx.immediate();
   }
 
   async replaceSession(
@@ -252,7 +254,9 @@ export class ConversationRepository {
       }
     });
 
-    tx();
+    // It reads before it writes, and SQLite lets only a transaction that takes the write
+    // lock first wait for another process.
+    tx.immediate();
   }
 
   /**

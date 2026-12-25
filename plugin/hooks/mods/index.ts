@@ -479,8 +479,8 @@ async function bringWaypoint(
 // never rejects. It calls `makePlan` once the server is there, because a starting session
 // doesn't know yet what it draws on; at a first prompt the plan is already made. `start` is
 // the number of the session start it works for: a later one stops the work on the
-// waypoint, and an answer given after it is ignored. Indexing goes on and still shows its
-// row, because that is about the project.
+// waypoint, and an answer given after it is ignored. Indexing that has begun goes on and
+// still shows its row, because that is about the project.
 async function beginSession(
   $: EngineInterface,
   start: number,

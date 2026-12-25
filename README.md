@@ -171,7 +171,8 @@ Claude Code 2.1.287 or later. Where mods are turned off, you still get the
 memory tools and the skills: load and save waypoints with `/waypoint:get` and
 `/waypoint:set`. With a Team or Enterprise login, or on a machine with managed settings,
 Claude Code skips the plugin's hooks for a session's start and for compaction,
-unless the organization installs the plugin.
+unless an administrator installs the plugin as the organization's own, through
+managed settings.
 
 **Conversation history** (requires `--enable-history`):
 ```

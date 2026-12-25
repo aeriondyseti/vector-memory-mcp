@@ -208,9 +208,9 @@ export function storedMemoryIds(text: string): string[] {
   return [...new Set([...text.matchAll(STORED_ID)].map((m) => m[1] as string))];
 }
 
-/** The toast after a save: what was stored. */
 export const memoriesText = (count: number): string => `${count} ${count === 1 ? "memory" : "memories"}`;
 
+/** The toast after a save: what was stored. */
 export function savedToast(isWaypoint: boolean, memoryCount: number): string {
   const memories = memoriesText(memoryCount);
   if (!isWaypoint) {
