@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-25
+
 ### Added
-- **File-based memory sync**: when Claude writes or edits a Claude Code file-based memory (a file directly in the memory folder the system prompt's `memory` section names, `<config dir>/projects/<project>/memory/<name>.md`; not the `MEMORY.md` index), `tool.call` hooks store the file as a vector memory too: the frontmatter `description` and the body as content, keyed `file-memory:<path>` so a later edit of that file replaces it (kept as history) and two files sharing a frontmatter `name` never do, with `metadata.source: "file-memory"`, the file's own type as `metadata.file_memory_type`, its path and `file-memory` tags. Stored with `allow_duplicates`, since the key already replaces the last version (the duplicate check would otherwise keep a stale version after a small edit). Content over 1000 characters gets an `embedding_text` summary: `<name>: <description>` followed by as much of the body as fits in 1000 characters.
+- **File-based memory sync**: it covers only built-in memories that are files. Where Claude Code keeps its built-in memory in your account instead, there is nothing to sync. When Claude writes or edits a Claude Code file-based memory (a file directly in the memory folder the system prompt's `memory` section names, `<config dir>/projects/<project>/memory/<name>.md`; not the `MEMORY.md` index), `tool.call` hooks store the file as a vector memory too: the frontmatter `description` and the body as content, keyed `file-memory:<path>` so a later edit of that file replaces it (kept as history) and two files sharing a frontmatter `name` never do, with `metadata.source: "file-memory"`, the file's own type as `metadata.file_memory_type`, its path and `file-memory` tags. Stored with `allow_duplicates`, since the key already replaces the last version (the duplicate check would otherwise keep a stale version after a small edit). Content over 1000 characters gets an `embedding_text` summary: `<name>: <description>` followed by as much of the body as fits in 1000 characters.
   - **Write, Edit and Bash**: Write and Edit are synced when the file is in the memory folder; a repository's own `projects/x/memory/` folder is never mistaken for it. For Bash (`cat >`, `sed -i`, heredocs, scripts), the hook lists the memory folder before and after the command and syncs each file added or changed. The folder is read once from the system prompt via `$.prompt.compose()` (a failed lookup is tried again on the next call); with no memory folder named, nothing is synced. A file keeps one key whichever tool changed it, on Windows too.
   - **In the background**: the tool's result goes back at once; syncs run afterwards on a serialized queue (`$.clock.after`) and end with one toast naming the memory, or how many were synced. A reply that stored nothing is not counted as synced.
   - **No churn**: a file whose text is unchanged since its last sync (SHA-256) is not stored again.
@@ -350,7 +352,8 @@ LanceDB (`@lancedb/lancedb`, `apache-arrow`) ships as a production dependency in
 - Initial MCP server implementation
 - Basic project structure
 
-[Unreleased]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.2.0...HEAD
+[Unreleased]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v4.0.0...HEAD
+[4.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.2.3...v3.0.0
