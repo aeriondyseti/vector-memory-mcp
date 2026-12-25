@@ -109,19 +109,6 @@ The report's starting points:
 Concerns `plugin/hooks/mods/index.ts`. Source: Kevin (branch docs/tech-debt-checkpoint-nothing-to-fork, commit
 6d8053c, not merged), 2026-10-23, and Kevin's bug report, 2026-11-03. Worth fixing when: TODO.
 
-## hook-indexing-path-on-windows
-
-**The plugin's hooks index no conversations on Windows**
-
-`projectSessionLogPath()` in `plugin/hooks/scripts/hooks-lib.ts` builds Claude Code's log folder name by replacing `/`
-in the working directory with `-`. A Windows path has `\` and a drive colon, so the hook posts a folder that doesn't
-exist. The server finds no files there and reports no error, so nothing shows. Found by reading the code.
-
-**Why it waits.** Found by the review of a docs-only change.
-
-Concerns `plugin/hooks/scripts/hooks-lib.ts`. Source: layout review 2026-12-23. Worth fixing when: now that the
-session-start hook runs in a new session (suggested).
-
 ## knn-vector-cache
 
 **In-memory vector cache for brute-force KNN**
@@ -275,22 +262,6 @@ comments overnight.
 
 Concerns `server/core/memory.service.ts`. Source: docs migration review 2026-11-03. Review confidence: 60. Worth
 fixing when: TODO.
-
-## session-start-waits-for-indexing
-
-**A new session waits for conversation indexing before its first prompt**
-
-Claude Code holds the first prompt until the session-start hook ends. The hook waits for the model to warm up (up to
-30 s), then for indexing (up to 30 s) and the waypoint together, although the waypoint doesn't need the indexing; at
-45 s it gives up and loads nothing. With no server it waits 6.5 s. On Windows starts took 1 to 6 s, because the hook
-indexes nothing there (`hook-indexing-path-on-windows`).
-
-**Why it waits.** No slow start has been seen, and moving the indexing out of the hook is a change of its own. Raised by
-the review of `session-start-hook-matcher`.
-
-Concerns `indexAndLoadWaypoint()` in `plugin/hooks/scripts/hooks-lib.ts`. Source: review
-2026-12-24. Worth fixing when: before `hook-indexing-path-on-windows` is fixed, which would bring the wait to Windows
-(suggested).
 
 ## smoke-test-out-of-date
 
