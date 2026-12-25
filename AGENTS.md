@@ -84,7 +84,8 @@ Code:
   lowercased normalized path), with deliberately no global `UUID_ZERO` copy: in a shared database it would be
   last-writer-wins across projects.
 - **Multi-process safety.** `busy_timeout` is set before the WAL switch; the legacy vec0 cleanup runs only behind a
-  read-only probe and an exclusive lock; non-idempotent migrations are gated by `PRAGMA user_version` inside
+  read-only probe and an exclusive lock; a transaction that reads before it writes runs with `.immediate()`, because
+  otherwise it fails at once instead of waiting; non-idempotent migrations are gated by `PRAGMA user_version` inside
   `BEGIN IMMEDIATE`.
 - **MCP array arguments** may arrive as JSON strings: read them with `asArray()` from
   `server/transports/mcp/handlers.ts`.

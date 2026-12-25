@@ -51,7 +51,8 @@ async function holdLock(ms: number): Promise<{ released: Promise<number> }> {
     ],
     { stdout: "pipe" }
   );
-  await child.stdout.getReader().read();
+  const { value } = await child.stdout.getReader().read();
+  expect(new TextDecoder().decode(value).trim()).toBe("held");
   return { released: child.exited };
 }
 
@@ -61,7 +62,7 @@ test("replacing a conversation waits for another process that is writing", async
 
   const { released } = await holdLock(300);
   await repository.replaceSession("session-1", [row("new")]);
-  await released;
+  expect(await released).toBe(0);
 
   expect(db.prepare("SELECT content FROM conversation_history").all()).toEqual([{ content: "new" }]);
 });
@@ -72,7 +73,7 @@ test("deleting a conversation waits for another process that is writing", async 
 
   const { released } = await holdLock(300);
   await repository.deleteBySessionId("session-1");
-  await released;
+  expect(await released).toBe(0);
 
   expect(db.prepare("SELECT content FROM conversation_history").all()).toEqual([]);
 });
