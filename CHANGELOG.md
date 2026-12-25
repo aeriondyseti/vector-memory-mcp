@@ -353,7 +353,7 @@ LanceDB (`@lancedb/lancedb`, `apache-arrow`) ships as a production dependency in
 - Basic project structure
 
 [Unreleased]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v4.0.0...HEAD
-[4.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/releases/tag/v4.0.0
+[4.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.2.0...v4.0.0
 [3.2.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.1.0...v3.2.0
 [3.1.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v3.0.0...v3.1.0
 [3.0.0]: https://github.com/aeriondyseti/vector-memory-mcp/compare/v2.2.3...v3.0.0
