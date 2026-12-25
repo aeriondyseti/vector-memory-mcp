@@ -308,10 +308,10 @@ export class MemoryService {
     };
     memory.qualityScore = computeQualityScore(memory, now);
 
-    await this.repository.insert(memory);
     const key = memoryKey(memory.metadata);
-    const superseded = key === null ? [] : this.repository.supersedeByKey(memory.project, key, id);
-    return { memory, superseded };
+    if (key !== null) return { memory, superseded: this.repository.insertAndSupersede(memory, key) };
+    await this.repository.insert(memory);
+    return { memory, superseded: [] };
   }
 
   async get(id: string): Promise<Memory | null> {
@@ -408,12 +408,12 @@ export class MemoryService {
       occurredAt: pick(attrs.occurredAt, existing.occurredAt ?? null),
     };
 
-    await this.repository.upsert(updatedMemory);
-
     // A live memory given a new superseding key replaces the holder of that key.
     const key = memoryKey(newMetadata);
     if (key !== null && key !== memoryKey(existing.metadata) && existing.supersededBy === null) {
-      this.repository.supersedeByKey(updatedMemory.project, key, id);
+      this.repository.upsertAndSupersede(updatedMemory, key);
+    } else {
+      await this.repository.upsert(updatedMemory);
     }
     return updatedMemory;
   }

@@ -131,6 +131,28 @@ describe("memory lifecycle", () => {
       expect((await repository.findById(holder.id))?.supersededBy).toBe(other.id);
       expect((await repository.findById(other.id))?.metadata.key).toBe("deploy-process");
     });
+
+    test("leaves one live memory when two with the same key are saved at once", async () => {
+      await Promise.all([
+        s.store("Preferred editor: Vim", { key: "preferred-editor" }),
+        s.store("Preferred editor: Helix", { key: "preferred-editor" }),
+      ]);
+
+      const live = db.prepare("SELECT id FROM memories WHERE superseded_by IS NULL").all();
+      expect(live.length).toBe(1);
+    });
+
+    test("leaves one live memory when two are given the same key at once", async () => {
+      const first = await s.store("Deploys go out by hand", {});
+      const second = await s.store("Deploys go out from CI", {});
+
+      await Promise.all(
+        [first, second].map(({ id }) => s.update(id, { metadata: { key: "deploy-process" } })),
+      );
+
+      const live = db.prepare("SELECT id FROM memories WHERE superseded_by IS NULL").all();
+      expect(live.length).toBe(1);
+    });
   });
 
   describe("open until resolved", () => {

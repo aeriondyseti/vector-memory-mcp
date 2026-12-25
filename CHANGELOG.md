@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING: the `waypoint:workflow` skill**: the plugin's own hooks offer to save and load waypoints, so the agent has nothing to manage. `/waypoint:set` and `/waypoint:get` stay, and asking in words still works. (skill-tool-names)
 
 ### Fixed
+- **Two memories saved with the same `key` at the same time no longer hide each other**: each could mark the other as replaced, and a search then found neither. (skill-tool-names)
 - **The waypoint loads in a new session**: the session-start hook was registered for `start`, a source Claude Code never sends, so it never ran; it is now registered for `startup`. `-p` and the SDK start fresh. A background session is asked at its first prompt, and only if you have it open then (Ctrl+Enter in the agents view); otherwise it starts fresh. (session-start-hook-matcher)
 - **The session-start and `/clear` hooks no longer exit silently on some Bun versions**: on Bun 1.3.10 and 1.4.5 (not 1.3.14) they ended before doing anything, so no waypoint loaded after `/clear` either. (session-start-hook-matcher)
 - **An auto-compaction no longer stops a background session nobody has open**: it saves a waypoint and compacts without asking. A `/clear` there starts fresh, unless it has just saved a waypoint. (session-start-hook-matcher)

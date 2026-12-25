@@ -49,8 +49,8 @@ Save as you go, without waiting to be asked. A session can end without warning, 
 Search first, and look at each result's project:
 
 - **A memory of this project already covers it** — correct or complete that one with `update_memories`
-- **A decision or preference of this project has changed** — store the new one. If the old one has a `key`, use the same key: the new one replaces it, and the old one is kept as history. If it has none, delete the old one. If the new one is refused as a duplicate, pass `allow_duplicates: true`
-- **Only another project's memory says it** — store your own. Never change or delete another project's memory, because that project then loses it
+- **A decision or preference of this project has changed** — store the new one, with the `project` that the old one names. If the old one has a `key`, use the same key: the new one replaces it, and the old one is kept as history. If the new one is refused as a duplicate, pass `allow_duplicates: true`. If the old one has no key, delete it once the new one is stored
+- **Only another project's memory says it** — store your own. Never change or delete another project's memory unless the user asks, because that project then loses it
 
 "What to Store" and "What NOT to Store" say what makes a good memory. Never store passwords, tokens or keys.
 
@@ -164,7 +164,7 @@ Call `store_memories` with appropriate metadata type tags:
 
 - Machine-specific paths or local environment details
 - Ephemeral states ("tests are currently failing")
-- Information easily discoverable from code
+- Information that the work itself already shows (code, files, documents)
 - Pleasantries or conversational filler
 - Duplicate information already in existing memories
 
@@ -192,7 +192,7 @@ Call `delete_memories` when a memory is no longer relevant:
 
 Deletion is a soft-delete — the memory can be recovered by searching with `include_deleted: true`. This means it is safe to delete aggressively when memories become stale.
 
-**Rule of thumb:** If the memory needs minor corrections, update it. If something new replaces it, store that with the same `key`. If it no longer reflects reality and nothing replaces it, delete it. Do any of these only to this project's memories.
+**Rule of thumb:** If the memory needs minor corrections, update it. If something new replaces it, store that with the same `key`. If it no longer reflects reality and nothing replaces it, delete it. Unless the user asks, do any of these only to this project's memories.
 
 ## Memory Usefulness Feedback
 
