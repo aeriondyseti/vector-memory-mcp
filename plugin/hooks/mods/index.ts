@@ -499,11 +499,6 @@ const addWaypointToPrompt: Hook<"prompt.submit"> = async ($, e, next) => {
   return next(waypoint === null ? e : { ...e, context: [...(e.context ?? []), waypoint] });
 };
 
-const drawStatus: Hook<"ui.render"> = async ($, e, next) => {
-  const line = (e.props as { data?: StatusLine }).data;
-  return line === undefined || e.surface !== "terminal" ? next(e) : statusBox($.ui.resolve(e), line);
-};
-
 /** Around every main-conversation compaction: checkpoint per `compactCheckpointMode`. */
 const checkpointBeforeCompaction: Hook<"session.compact"> = async ($, e, next) => {
   // Main conversation only; precompute installs nothing, so the real
@@ -741,7 +736,11 @@ export const register: Register = (on, options) => {
   loadCheckpointMode = checkpointMode(options.loadCheckpoint);
   on("classic.SessionStart", beginAtStart).catch(($, e, next) => next(e));
   on("prompt.submit", addWaypointToPrompt).catch(($, e, next) => next(e));
-  on("ui.render", { plugin: "vector-memory", component: "status" }, drawStatus).catch(($, e, next) => next(e));
+  on("ui.render", { plugin: "vector-memory", component: "status" }, ($, e, next) => {
+    // Other apps and exports show the row's text.
+    const { data } = e.props as { data?: StatusLine };
+    return data === undefined || e.surface !== "terminal" ? next(e) : statusBox($.ui.resolve(e), data);
+  }).catch(($, e, next) => next(e));
 
   // ── /clear and /exit ──────────────────────────────────────────────
   exitCheckpointMode = checkpointMode(options.exitCheckpoint);
