@@ -166,8 +166,8 @@ indexed, or what failed. New and changed conversations of the project are
 indexed in the background. With `loadCheckpoint` set to `never`, nothing is
 said about the waypoint, unless one was just saved at `/clear`.
 
-Everything the plugin does by itself runs as a Claude Code mod, which needs
-Claude Code 2.1.287 or later. Where mods are turned off, you still get the
+Everything the plugin does by itself runs as a Claude Code mod, and needs
+Claude Code 2.1.333 or later. Where mods are turned off, you still get the
 memory tools and the skills: load and save waypoints with `/waypoint:get` and
 `/waypoint:set`. With a Team or Enterprise login, or on a machine with managed settings,
 Claude Code skips the plugin's hooks for a session's start and for compaction,

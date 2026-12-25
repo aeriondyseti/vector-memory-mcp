@@ -287,7 +287,8 @@ Concerns `scripts/smoke-test.ts`. Source: layout review 2026-12-23. Worth fixing
 With such a login, or on a machine with managed settings, Claude Code skips the `classic.*` and `session.compact` hooks of
 a plugin that the organization didn't install (found in its docs by a review, 2026-12-25; not tried). There,
 `beginAtStart` and `checkpointBeforeCompaction` in `plugin/hooks/mods/index.ts` don't run: no waypoint is loaded, no
-conversation indexed and no compaction checkpointed. The command hooks that the mod replaced did load waypoints there.
+conversation indexed and no compaction checkpointed. `/clear` still offers to save a waypoint there, but the session after
+it doesn't load it; `/waypoint:get` does. The command hooks that the mod replaced did load waypoints there.
 
 **Why it waits.** It needs other events to begin from (`session.start` covers a new session, but doesn't fire after
 `/clear`), and an account of that kind to try it with.

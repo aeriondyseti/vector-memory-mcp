@@ -302,11 +302,13 @@ let compactCheckpointMode: CheckpointMode = "ask";
 let exitCheckpointMode: CheckpointMode = "ask";
 let loadCheckpointMode: CheckpointMode = "ask";
 
-/** A waypoint was saved at the /clear now running: the session it starts loads it unasked. */
-let isSavedAtClear = false;
+// The summary of the waypoint saved at the /clear now running, which the session it starts
+// loads unasked; null when none was.
+let savedAtClear: string | null = null;
 
 // Goes up with each session start, so that work begun for an earlier one can tell.
 let sessionStarts = 0;
+let startSource: "startup" | "resume" | "clear" | "fork" | null = null;
 
 // A new background session's first prompt is still to come. A reload in between
 // loses this, and the session then starts fresh.
@@ -377,6 +379,7 @@ async function connectWhenReady($: EngineInterface): Promise<{ server: string } 
       return connected.isConnected ? { server: connected.server } : { problem: connected.message };
     } catch (err) {
       problem = errorMessage(err);
+      if (err instanceof TypeError) break; // a Claude Code without `connect` never gets ready
       await $.clock.sleep(CONNECT_RETRY_MS);
     }
   }
@@ -453,11 +456,16 @@ async function bringWaypoint(
   $: EngineInterface,
   server: string,
   plan: ReadingPlan,
+  savedSummary: string | null,
   isOutdated: () => boolean
 ): Promise<void> {
   try {
     const text = await fetchWaypoint($, server);
     if (isOutdated()) return;
+    // A project has one waypoint, and the person agreed to the one just saved.
+    if (savedSummary !== null && !text?.includes(savedSummary)) {
+      throw new Error("another session of this project has saved a newer one");
+    }
     if (text === null) {
       if (plan !== "mention") await report($, NO_WAYPOINT_LINE);
       return;
@@ -478,12 +486,14 @@ async function bringWaypoint(
 // brings the waypoint. Resolves when the waypoint is in the conversation or won't be, and
 // never rejects. It calls `makePlan` once the server is there, because a starting session
 // doesn't know yet what it draws on; at a first prompt the plan is already made. `start` is
-// the number of the session start it works for: a later one stops the work on the
+// the number of the session start it works for, and `savedSummary` the summary of a
+// waypoint that has to be the one loaded. A later session start stops the work on the
 // waypoint, and an answer given after it is ignored. Indexing that has begun goes on and
 // still shows its row, because that is about the project.
 async function beginSession(
   $: EngineInterface,
   start: number,
+  savedSummary: string | null,
   makePlan: () => Promise<WaypointPlan>
 ): Promise<void> {
   const isOutdated = () => start !== sessionStarts;
@@ -498,7 +508,7 @@ async function beginSession(
     const { server } = connected;
     indexing = indexing.then(() => indexConversations($, server));
     const plan = await makePlan();
-    if (plan !== "ignore") await bringWaypoint($, server, plan, isOutdated);
+    if (plan !== "ignore") await bringWaypoint($, server, plan, savedSummary, isOutdated);
   } catch (err) {
     $.ui.log(`${LABEL}: session start failed: ${errorMessage(err)}`, { to: "debug" });
   }
@@ -510,17 +520,19 @@ const beginAtStart: Hook<"classic.SessionStart"> = async ($, e, next) => {
   if (source === "compact") return started; // the same conversation goes on
 
   const start = ++sessionStarts;
-  const wasSavedAtClear = isSavedAtClear;
-  isSavedAtClear = false;
+  const savedSummary = savedAtClear;
+  savedAtClear = null;
+  startSource = source;
   waypointWork = Promise.resolve();
   // A background session begins at its first prompt, in beginAtFirstPrompt.
   isFirstPromptPending = source === "startup" && (await sessionPresence($)).kind === "background";
   if (isFirstPromptPending || (source !== "startup" && source !== "clear")) return started;
 
   // Not awaited: the server can't be called until this hook has returned.
-  const work = beginSession($, start, () => planAtStart($, source, wasSavedAtClear));
+  const wasSavedAtClear = savedSummary !== null;
+  const work = beginSession($, start, savedSummary, () => planAtStart($, source, wasSavedAtClear));
   // The plan isn't known yet, so prompts wait unless the option already rules a waypoint
-  // out, as planAtStart does. That is why `-p` waits for the server too.
+  // out, as planAtStart does.
   if (wasSavedAtClear || loadCheckpointMode !== "never") waypointWork = work;
   return started;
 };
@@ -555,7 +567,7 @@ async function beginAtFirstPrompt($: EngineInterface): Promise<void> {
   const start = sessionStarts;
   const plan = await planAtFirstPrompt($);
   if (start !== sessionStarts) return;
-  const work = beginSession($, start, () => Promise.resolve(plan));
+  const work = beginSession($, start, null, () => Promise.resolve(plan));
   if (plan === "ask" || plan === "load") waypointWork = work;
 }
 
@@ -568,7 +580,9 @@ const holdForWaypoint: Hook<"prompt.submit"> = async ($, e, next) => {
     isFirstPromptPending = false;
     await beginAtFirstPrompt($);
   }
-  await waypointWork;
+  // `-p` and the SDK start fresh, so their first prompt has nothing to wait for.
+  const isFreshStart = startSource === "startup" && (await $.session.surfaces()).length === 0;
+  if (!isFreshStart) await waypointWork;
   return next(e);
 };
 
@@ -658,13 +672,13 @@ const checkpointBeforeExit: Hook<"command.run"> = async ($, e, next) => {
   if (decision.kind === "skip") return next(e);
 
   const memoriesOnly = decision.kind === "memories";
-  const { saved, memoryCount } = await saveCheckpoint($, command === "clear" ? "clear" : "exit", {
+  const { saved, summary, memoryCount } = await saveCheckpoint($, command === "clear" ? "clear" : "exit", {
     memoriesOnly,
     notes: "notes" in decision ? decision.notes : undefined,
   });
 
   if (saved) {
-    isSavedAtClear = !memoriesOnly && command === "clear";
+    savedAtClear = command === "clear" ? summary : null;
     $.ui.toast(savedToast(!memoriesOnly, memoryCount));
   } else if (isInteractive) {
     if (!(await proceedWithoutSaving($, decision, `Run /${command}`))) return { text: `/${command} cancelled.` };

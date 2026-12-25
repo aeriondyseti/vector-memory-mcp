@@ -85,7 +85,7 @@ rm -rf "$FRESH"
 
 ## B. Plugin hooks
 
-The plugin's mod, in Claude Code 2.1.287 or later. Unless a check says otherwise, use a project with a saved waypoint
+The plugin's mod, in Claude Code 2.1.333 or later. Unless a check says otherwise, use a project with a saved waypoint
 and an earlier conversation. Load this repo's plugin with `claude --plugin-dir "$PACKAGE_DIR/plugin"`.
 
 - [ ] A new terminal session asks whether to load the waypoint, before any prompt

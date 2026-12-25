@@ -81,8 +81,8 @@ through ONNX Runtime and `@huggingface/tokenizers`.
 with `bunx @aeriondyseti/vector-memory-mcp@latest`; `plugin/hooks/mods/` is a Claude Code hooks module that
 reaches the server through its MCP connection. It loads waypoints and indexes conversations at a session's start and
 after `/clear`, shows what happened in the "Vector Memory" box, saves waypoint checkpoints at compaction, `/clear` and
-`/exit`, and syncs file-based memories. Mods need Claude
-Code 2.1.287 or later (tested with 2.1.358). Where they are turned off, the server and the skills still work, and none of
+`/exit`, and syncs file-based memories. It needs Claude
+Code 2.1.333 or later (tested with 2.1.358). Where mods are turned off, the server and the skills still work, and none of
 these happen. With a Team or Enterprise login, or on a machine with managed settings, Claude Code skips the hooks
 for a session's start and for compaction, unless an administrator installs the plugin as the
 organization's own, through managed settings.

@@ -172,7 +172,7 @@ function harness(on: On, world: World): Harness {
   on("model.fork", () => ({
     value: {
       isAnswered: true as const,
-      text: '{"summary": "s", "memories": []}', // a waypoint or memories draft
+      text: '{"summary": "Newer.", "memories": []}', // a waypoint or memories draft
       usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
     },
   }));
@@ -514,6 +514,15 @@ describe("a prompt that no waypoint can come with", () => {
     expect(h.entered).toEqual(["prompt"]);
   });
 
+  test("isn't held in a new session with nobody to ask", async ($, on) => {
+    const h = harness(on, { ...headless(), connection: never });
+
+    await start($, "startup");
+    await submit($, "Do the thing.");
+
+    expect(h.entered).toEqual(["prompt"]);
+  });
+
   test("isn't held in a background session nobody has open", async ($, on) => {
     const h = harness(on, { ...background(), connection: never });
 
@@ -574,6 +583,23 @@ describe("after /clear", () => {
 
     expect(h.asked.length).toBe(1); // the /clear question alone
     expect(h.entered).toEqual(["waypoint", "prompt"]);
+  });
+
+  test("doesn't load what another session saved after it", async ($, on) => {
+    const h = harness(on, {
+      ...terminal(),
+      answers: [ANSWER.save],
+      waypoint: { isError: false, text: WAYPOINT.replace("Newer.", "Another session's work.") },
+    });
+
+    await clear($);
+    await start($, "clear");
+    await submit($, "Do the thing.");
+
+    expect(h.given).toEqual([]);
+    expect(h.shown).toEqual([
+      "Vector Memory: Waypoint not loaded: another session of this project has saved a newer one (Try /waypoint:get)",
+    ]);
   });
 
   test("still asks when it saved memories only (the waypoint is an older one)", async ($, on) => {

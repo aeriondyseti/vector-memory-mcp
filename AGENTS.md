@@ -66,8 +66,8 @@ Code:
   its TypeScript source directly, with no build step.
 - **`plugin/` never imports from `server/`.** Claude Code copies only `plugin/` to the user's machine, so it stays
   self-contained. It has no npm dependencies: a mod can't load any.
-- **The plugin's hooks are mods only.** `plugin/hooks/hooks.json` registers no command hook. Mods need Claude
-  Code 2.1.287 or later. Where they are turned off, people get the MCP server and the skills, and nothing by itself.
+- **The plugin's hooks are mods only.** `plugin/hooks/hooks.json` registers no command hook. They need Claude
+  Code 2.1.333 or later (the rows they add to the transcript). Where they are turned off, people get the MCP server and the skills, and nothing by itself.
   With a Team or Enterprise login, or on a machine with managed settings, Claude Code skips the `classic.*` and
   `session.compact` hooks of a plugin that the organization didn't install.
 - **Mods** (`plugin/hooks/mods/`) run inside Claude Code's mod environment, not Bun or Node: no Node or Bun APIs;
