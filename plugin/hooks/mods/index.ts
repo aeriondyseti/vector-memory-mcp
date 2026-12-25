@@ -59,9 +59,6 @@ import {
   type CompactionDecision,
   compactionDecision,
   errorMessage,
-  findWaypointContext,
-  formatWaypointContext,
-  loadQuestion,
   type MemoryDraft,
   memoriesArgs,
   memoriesPrompt,
@@ -87,6 +84,19 @@ import {
   sha256,
   syncedToast,
 } from "./file-memory.ts";
+import {
+  indexingLine,
+  loadQuestion,
+  serverProblemLine,
+  type StatusLine,
+  statusText,
+  transcriptFolder,
+  waypointContext,
+  waypointFacts,
+  type WaypointFacts,
+  waypointLine,
+} from "./session-start.ts";
+import { statusBox } from "./status-box.tsx";
 import { parseSessionFile, sessionFilePath, type SessionPresence } from "./presence.ts";
 
 /** The server's key in plugin/.mcp.json. */
@@ -259,10 +269,10 @@ async function proceedWithoutSaving(
   }
 }
 
-/** Asks whether to load the waypoint; keeps it when dismissed, as before this asked. */
-async function askToLoad($: EngineInterface, waypointContext: string): Promise<boolean> {
+// Asks whether to load the waypoint. Dismissing the question loads it.
+async function askToLoad($: EngineInterface, facts: WaypointFacts): Promise<boolean> {
   try {
-    const answer = await $.ui.ask(loadQuestion(waypointContext, Date.now()), {
+    const answer = await $.ui.ask(loadQuestion(facts, await $.clock.now()), {
       header: "Waypoint",
       options: [ANSWER.load, ANSWER.fresh],
     });
@@ -288,7 +298,11 @@ let isSavedAtClear = false;
 
 // A new background session's first prompt is still to come. A reload in between
 // loses this, and the session then starts fresh.
-let isOfferPending = false;
+let isFirstPromptPending = false;
+
+// The waypoint the next prompt brings along: null when none is to be loaded. A prompt
+// that comes sooner waits for it.
+let waypointForPrompt: Promise<string | null> = Promise.resolve(null);
 
 // Opening a session may lag this much behind the prompt it was dispatched with.
 const OPENING_GRACE_MS = 250;
@@ -338,62 +352,156 @@ async function isSomeoneThere($: EngineInterface): Promise<boolean> {
   return presence.kind === "interactive" || presence.isWatched;
 }
 
-/** After the classic SessionStart hooks: keep or drop the waypoint they loaded. */
-const chooseWaypointAtStart: Hook<"classic.SessionStart"> = async ($, e, next) => {
+const CONNECT_RETRY_MS = 250;
+const CONNECT_ATTEMPTS = 60;
+
+// The session isn't ready for calls while its start hooks run: until it is, a call throws,
+// and this tries again. Once it is, `connect` waits for the server and its answer stands.
+async function waitForServer($: EngineInterface): Promise<string> {
+  let problem = "";
+  for (let attempt = 0; attempt < CONNECT_ATTEMPTS; attempt++) {
+    try {
+      const connected = await $.mcp.connect(MCP_SERVER_KEY);
+      if (connected.isConnected) return connected.server;
+      problem = connected.message;
+      break;
+    } catch (err) {
+      problem = errorMessage(err);
+      await $.clock.sleep(CONNECT_RETRY_MS);
+    }
+  }
+  throw new Error(problem);
+}
+
+// Shows the person what happened. `-p` and the SDK have nobody to show it to.
+async function report($: EngineInterface, line: StatusLine): Promise<void> {
+  try {
+    if ((await $.session.surfaces()).length === 0) return;
+    await $.session.append({
+      message: {
+        type: "system",
+        content: [{ type: "text", text: statusText(line) }],
+        name: "vector-memory.status",
+        data: line,
+      },
+    });
+  } catch (err) {
+    $.ui.log(`${LABEL}: ${statusText(line)} (not shown: ${errorMessage(err)})`, { to: "debug" });
+  }
+}
+
+async function indexConversations($: EngineInterface, server: string): Promise<void> {
+  try {
+    const path = transcriptFolder((await $.session.info()).transcriptPath);
+    if (path === null) return;
+    const reply = await $.mcp.call(server, "index_conversations", { path });
+    const line = indexingLine({ isError: reply.isError === true, text: resultText(reply) });
+    if (line !== null) await report($, line);
+  } catch (err) {
+    await report($, { mark: "problem", text: `Conversations not indexed: ${errorMessage(err)}`, detail: null });
+  }
+}
+
+// What to do with the waypoint: `leave` says that there is one, and nothing more.
+type WaypointPlan = "ask" | "load" | "leave";
+
+async function bringWaypoint($: EngineInterface, server: string, plan: WaypointPlan): Promise<string | null> {
+  try {
+    const text = await fetchWaypoint($, server);
+    if (text === null) {
+      if (plan !== "leave") await report($, waypointLine({ kind: "none" }, await $.clock.now()));
+      return null;
+    }
+
+    const facts = waypointFacts(text);
+    // Connecting and reading take a moment, in which the session may have been left.
+    const canAsk = plan === "ask" && (await isSomeoneThere($));
+    const isLoaded = plan === "load" || (canAsk && (await askToLoad($, facts)));
+    const kind = isLoaded ? "loaded" : canAsk ? "declined" : "not-offered";
+    await report($, waypointLine({ kind, facts }, await $.clock.now()));
+    return isLoaded ? waypointContext(text, facts) : null;
+  } catch (err) {
+    await report($, waypointLine({ kind: "failed", reason: errorMessage(err) }, await $.clock.now()));
+    return null;
+  }
+}
+
+// Everything a session's beginning does with the server, without holding the session up:
+// only a prompt waits, for a waypoint that may still come. It plans once the server is
+// there, because a starting session doesn't know yet what it draws on. Never rejects.
+async function begin($: EngineInterface, makePlan: () => Promise<WaypointPlan | null>): Promise<string | null> {
+  let server: string;
+  try {
+    server = await waitForServer($);
+  } catch (err) {
+    await report($, serverProblemLine(errorMessage(err)));
+    return null;
+  }
+  void indexConversations($, server);
+
+  const plan = await makePlan();
+  if (plan === null) return null;
+  const waypoint = bringWaypoint($, server, plan);
+  return plan === "leave" ? null : waypoint;
+}
+
+const beginAtStart: Hook<"classic.SessionStart"> = async ($, e, next) => {
   const presence = await sessionPresence($);
-  const isOfferedLater = e.source === "startup" && presence.kind === "background" && loadCheckpointMode !== "never";
-  isOfferPending = isOfferedLater;
   const started = await next(e);
   const wasSavedAtClear = isSavedAtClear;
   isSavedAtClear = false;
-
   if (e.source !== "startup" && e.source !== "clear") return started;
-  const context = started.additionalContext ?? [];
-  const at = findWaypointContext(context);
-  if (at < 0 || wasSavedAtClear) return started;
 
-  const dropped = { ...started, additionalContext: context.filter((_, i) => i !== at) };
-  if (isOfferedLater) return dropped;
-
-  if (loadCheckpointMode !== "never") {
-    if (await isSomeoneThere($)) {
-      if (loadCheckpointMode === "always" || (await askToLoad($, context[at] ?? ""))) return started;
-    } else if (e.source === "clear" && (await $.session.surfaces()).length === 0) {
-      return started; // the SDK's /clear: nobody to ask, and not a new session
-    }
+  waypointForPrompt = Promise.resolve(null);
+  isFirstPromptPending = e.source === "startup" && presence.kind === "background";
+  if (!isFirstPromptPending) {
+    const { source } = e;
+    waypointForPrompt = begin($, () => planAtStart($, source, wasSavedAtClear));
   }
-
-  $.ui.toast("Vector Memory: waypoint not loaded — starting fresh");
-  return dropped;
+  return started;
 };
 
-// Offers a new background session the waypoint at its first prompt, when someone has
-// it open. Not at its start: Claude Code starts spare sessions before one is
-// dispatched, which is also why the waypoint is read afresh here.
-const offerWaypointAtFirstPrompt: Hook<"prompt.submit"> = async ($, e, next) => {
-  if (!isOfferPending || e.isMeta) return next(e);
-  isOfferPending = false;
+async function planAtStart(
+  $: EngineInterface,
+  source: "startup" | "clear",
+  wasSavedAtClear: boolean
+): Promise<WaypointPlan | null> {
+  if (wasSavedAtClear) return "load";
+  if (loadCheckpointMode === "never") return null;
 
+  const isSomewhereToAsk = (await $.session.surfaces()).length > 0;
+  if (!isSomewhereToAsk) return source === "clear" ? "load" : null; // -p starts fresh; the SDK's /clear loads
+  if (!(await isSomeoneThere($))) return "leave";
+  return loadCheckpointMode === "always" ? "load" : "ask";
+}
+
+// Not at a background session's start: Claude Code starts spare sessions before one is
+// dispatched, so only the first prompt shows whether someone has it open.
+async function planAtFirstPrompt($: EngineInterface): Promise<WaypointPlan | null> {
+  if (loadCheckpointMode === "never") return null;
   if (!(await isSomeoneThere($))) {
     await $.clock.sleep(OPENING_GRACE_MS);
-    if (!(await isSomeoneThere($))) return next(e);
+    if (!(await isSomeoneThere($))) return "leave";
+  }
+  return loadCheckpointMode === "always" ? "load" : "ask";
+}
+
+const addWaypointToPrompt: Hook<"prompt.submit"> = async ($, e, next) => {
+  if (e.isMeta) return next(e);
+  if (isFirstPromptPending) {
+    isFirstPromptPending = false;
+    waypointForPrompt = begin($, () => planAtFirstPrompt($));
   }
 
-  let text: string | null;
-  try {
-    const server = await connectServer($);
-    text = server === null ? null : await fetchWaypoint($, server);
-  } catch (err) {
-    $.ui.log(`${LABEL}: waypoint not read: ${errorMessage(err)}`);
-    $.ui.toast("Vector Memory: waypoint could not be read — starting fresh");
-    return next(e);
-  }
-  // Connecting and reading take a moment, in which the session may have been left.
-  if (text === null || !(await isSomeoneThere($))) return next(e);
+  const work = waypointForPrompt;
+  waypointForPrompt = Promise.resolve(null);
+  const waypoint = await work;
+  return next(waypoint === null ? e : { ...e, context: [...(e.context ?? []), waypoint] });
+};
 
-  const waypoint = formatWaypointContext(text);
-  if (loadCheckpointMode === "ask" && !(await askToLoad($, waypoint))) return next(e);
-  return next({ ...e, context: [...(e.context ?? []), waypoint] });
+const drawStatus: Hook<"ui.render"> = async ($, e, next) => {
+  const line = (e.props as { data?: StatusLine }).data;
+  return line === undefined || e.surface !== "terminal" ? next(e) : statusBox($.ui.resolve(e), line);
 };
 
 /** Around every main-conversation compaction: checkpoint per `compactCheckpointMode`. */
@@ -631,9 +739,9 @@ export const register: Register = (on, options) => {
 
   // ── Session start and after /clear ────────────────────────────────
   loadCheckpointMode = checkpointMode(options.loadCheckpoint);
-  // On failure, the start goes on as the classic hooks left it.
-  on("classic.SessionStart", chooseWaypointAtStart).catch(($, e, next) => next(e));
-  on("prompt.submit", offerWaypointAtFirstPrompt).catch(($, e, next) => next(e));
+  on("classic.SessionStart", beginAtStart).catch(($, e, next) => next(e));
+  on("prompt.submit", addWaypointToPrompt).catch(($, e, next) => next(e));
+  on("ui.render", { plugin: "vector-memory", component: "status" }, drawStatus).catch(($, e, next) => next(e));
 
   // ── /clear and /exit ──────────────────────────────────────────────
   exitCheckpointMode = checkpointMode(options.exitCheckpoint);
