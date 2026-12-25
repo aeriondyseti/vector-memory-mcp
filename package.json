@@ -36,11 +36,10 @@
     "benchmark:graph": "bun run scripts/compare-graph-benchmark.ts",
     "test:preload": "bun run tests/preload.ts",
     "smoke": "bun run scripts/smoke-test.ts",
-    "install:plugin": "bun install --cwd plugin --frozen-lockfile",
     "warmup": "bun run scripts/warmup.ts",
     "postinstall": "bun run scripts/warmup.ts",
     "prepublishOnly": "bunx tsc --noEmit",
-    "version": "bun scripts/sync-version.ts && git add plugin/.claude-plugin plugin/package.json plugin/bun.lock"
+    "version": "bun scripts/sync-version.ts && git add plugin/.claude-plugin"
   },
   "keywords": [
     "mcp",

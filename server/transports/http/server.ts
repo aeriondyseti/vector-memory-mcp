@@ -62,9 +62,9 @@ async function findAvailablePort(
 
 /**
  * Per-project lock path under the global data directory. Keyed by a hash of
- * the canonical project path so hooks (which know their cwd) can compute the
- * same path without any per-repo files. Must stay in sync with the copy in
- * plugin/hooks/scripts/hooks-lib.ts.
+ * the canonical project path, so a client that knows its cwd can compute the
+ * same path without any per-repo files. Plugins up to 3.2.0 do, and they run
+ * the newest server.
  */
 export function globalLockPath(project: string): string {
   const hash = createHash("sha256").update(project).digest("hex").slice(0, 16);

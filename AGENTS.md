@@ -12,7 +12,7 @@ not reviewed under it. The full picture is in `docs/design.md`.
 
 ```
 server/          the MCP server: core (storage, search, graph, services), transports (MCP stdio, HTTP/SSE), config
-plugin/          the Claude Code plugin, self-contained: manifest, .mcp.json, hooks (scripts and mods), skills
+plugin/          the Claude Code plugin, self-contained: manifest, .mcp.json, hooks (mods), skills
 scripts/         test runner, warmup, smoke test, benchmark writers, sync-version, LanceDB extraction
 tests/           bun:test suites; tests/benchmark/ holds the quality benchmark datasets and runner
 .github/         CI (ci.yml) and tag-triggered publishing (publish.yml)
@@ -34,7 +34,6 @@ Windows, where it does nothing today):
 
 ```
 bun install --frozen-lockfile
-bun install --cwd plugin --frozen-lockfile --ignore-scripts
 bun run typecheck
 bun run test
 claude plugin test plugin
@@ -44,9 +43,8 @@ claude plugin test plugin
 model and survives Bun's post-test crash). `bun run test:quick` (plain `bun test`) skips the model-dependent tests;
 `bun test tests/<file>.test.ts` runs one file. `claude plugin test plugin` runs the plugin's mod tests with Claude
 Code's own harness (not `bun:test`); CI doesn't run it. Others: `bun run dev` (watch), `bun run test:coverage`, `bun
-run warmup` (download the models; does nothing on Windows today), `bun run install:plugin` (the plugin's dependencies,
-needed for typecheck). Most tests need the preload `tests/preload.ts` (it loads the embedding model); shared helpers
-are in `tests/utils/test-helpers.ts`.
+run warmup` (download the models; does nothing on Windows today). Most tests need the preload `tests/preload.ts` (it
+loads the embedding model); shared helpers are in `tests/utils/test-helpers.ts`.
 
 Live checks (opt-in, kept apart from the full check):
 
@@ -65,10 +63,9 @@ Code:
 - **Bun, not Node.js.** The server uses `bun:sqlite` native bindings; don't use Node-specific APIs. The package runs
   its TypeScript source directly, with no build step.
 - **`plugin/` never imports from `server/`.** Claude Code copies only `plugin/` to the user's machine, so it stays
-  self-contained: utilities it shares with the server (ANSI codes, icons, message builders) are duplicated in
-  `plugin/hooks/scripts/hooks-lib.ts`; npm packages the hooks need go in `plugin/package.json` and
-  `plugin/bun.lock`, never the root `package.json`. Keep `plugin/` free of `bunfig.toml` and of Yarn or pnpm
-  lockfiles: either makes Claude Code skip the dependency install.
+  self-contained. It has no npm dependencies: a mod can't load any.
+- **The plugin's hooks are mods only.** `plugin/hooks/hooks.json` registers no command hook. A Claude Code without mods
+  gets the MCP server and the skills, and nothing by itself.
 - **Mods** (`plugin/hooks/mods/`) run inside Claude Code's mod environment, not Bun or Node: no Node or Bun APIs;
   everything outside the module goes through the engine interface `$`. A failure degrades to the default behaviour
   and never blocks the person. Pure helpers live in their own files (such as `checkpoint.ts`); code that calls `$`
@@ -89,8 +86,7 @@ Code:
   `server/transports/mcp/handlers.ts`.
 - **Configuration is CLI-argument driven** (`server/config/index.ts`). The server's only environment variables are
   `VECTOR_MEMORY_DEBUG` and the few that mirror a flag (`VECTOR_MEMORY_DB_PATH`, `VECTOR_MEMORY_HTTP_PORT`,
-  `VECTOR_MEMORY_RERANK`). The plugin's hooks also read `VECTOR_MEMORY_URL`, which overrides how they find the
-  server. Debug logging is on for any pre-release version (`X.Y.Z-*`) or with
+  `VECTOR_MEMORY_RERANK`). Debug logging is on for any pre-release version (`X.Y.Z-*`) or with
   `VECTOR_MEMORY_DEBUG=1`.
 - **The benchmark guard.** `bun run benchmark` (`tests/benchmark.test.ts`) holds search quality to minimum MRR and
   recall floors on the general dataset, and holds the graph lane to not costing the original queries while lifting
@@ -116,7 +112,6 @@ Versions and releases:
   on a `release/<X.Y.Z>` branch, after the release's notes are under `## [Unreleased]`:
 
   ```
-  bun scripts/sync-version.ts          # refresh hook-kit in plugin/bun.lock; commit it if it changed
   npx @aeriondyseti/plugin-kit release <patch|minor|major> --plugin plugin \
     --marketplace ../../aeriondyseti-plugins/.claude-plugin/marketplace.json
   ```
@@ -133,9 +128,9 @@ Versions and releases:
 - **Pre-releases are `vX.Y.Z-<pre>`,** such as `v3.1.0-beta.1`, and go to npm `@next` from any branch; they are never
   added to the marketplace: `npm version 3.1.0-beta.1 && git push --follow-tags` (the push needs Kevin's word).
 - **`scripts/sync-version.ts` runs as npm's `version` hook:** `npm version` bumps `package.json`, then the hook
-  stamps `plugin/.claude-plugin/plugin.json`, refreshes `@aeriondyseti/hook-kit` in `plugin/` and stages both, so
-  they land in the version commit. Before a stable plugin-kit release, run it on its own. It takes an optional
-  explicit version argument; without one it reads `package.json`.
+  stamps `plugin/.claude-plugin/plugin.json` and stages it, so it lands in the version commit. A stable release doesn't
+  need it: `plugin-kit release` writes both files. It takes an optional explicit version argument; without one it reads
+  `package.json`.
 
 ## Git
 

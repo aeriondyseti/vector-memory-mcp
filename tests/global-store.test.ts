@@ -349,9 +349,9 @@ describe("MemoryService project behavior", () => {
 });
 
 describe("lockfile path parity", () => {
-  test("server hash matches the hooks-lib algorithm", () => {
+  test("a lock is named as plugins up to 3.2.0 look for it", () => {
     const project = "/home/user/some-repo";
-    // hooks-lib uses Bun.CryptoHasher; server uses node:crypto — same algorithm
+    // Their hooks hash with Bun.CryptoHasher, the server with node:crypto.
     const hooksHash = new Bun.CryptoHasher("sha256")
       .update(project)
       .digest("hex")

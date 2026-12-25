@@ -22,16 +22,16 @@
  * the `exitCheckpoint` option; under `ask`, a command from the SDK, the
  * bridge or a plugin goes ahead without a checkpoint.
  *
- * Session start and after /clear — the classic SessionStart hooks load the
- * latest waypoint as context; this wraps them, per the `loadCheckpoint`
- * option: `ask` puts loading it to the person (and drops it on "Start
- * fresh"), `always` keeps it, `never` drops it. A waypoint the person chose
- * to save at the /clear just run is loaded without asking again. A new
- * background session does this at its first prompt, and only while someone
- * has it open. A new session with nobody there (-p and the SDK too) starts
- * fresh, whatever the option says; so does a /clear in a background session
- * nobody has open, unless a waypoint was saved at it. The SDK's /clear loads
- * it, except under `never`.
+ * Session start and after /clear — reads the latest waypoint, which enters
+ * with the next prompt, per the `loadCheckpoint` option: `ask` puts loading
+ * it to the person, `always` loads it, `never` leaves it. A waypoint the
+ * person chose to save at the /clear just run is loaded without asking again.
+ * A new background session does this at its first prompt, and only while
+ * someone has it open. A new session with nobody there (-p and the SDK too)
+ * starts fresh, whatever the option says; so does a /clear in a background
+ * session nobody has open, unless a waypoint was saved at it. The SDK's
+ * /clear loads it, except under `never`. The project's new conversations are
+ * indexed at the same moments. Rows in the transcript say what happened.
  *
  * File memories — Claude Code's file-based memories live in the folder the
  * system prompt's `memory` section names (`…/projects/<slug>/memory/`). After
@@ -43,8 +43,8 @@
  * Per the `fileMemorySync` option.
  *
  * Every failure degrades to the command, compaction or start running as usual.
- * Loaded by Claude Code builds with the mod system (via `modules` in
- * hooks.json); older builds ignore it and keep the classic command hooks.
+ * Loaded by Claude Code versions with mods (via `modules` in hooks.json);
+ * others ignore it.
  */
 
 import type { EngineInterface, Hook, Register, SessionMessage, ToolCallResult } from "claude-code";

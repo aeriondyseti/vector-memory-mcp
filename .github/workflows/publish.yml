@@ -73,11 +73,6 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      # Same command Claude Code runs when it copies the plugin: fails if
-      # plugin/bun.lock is out of sync with plugin/package.json.
-      - name: Install plugin dependencies
-        run: bun install --cwd plugin --frozen-lockfile --ignore-scripts
-
       - name: Run tests
         run: bun run test
 

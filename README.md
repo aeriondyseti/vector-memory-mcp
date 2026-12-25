@@ -111,7 +111,7 @@ You: "Save context for next session"
 Assistant: [calls set_waypoint with summary, completed items, next steps]
 ```
 
-**Automatic checkpoints** (plugin, on Claude Code builds with the mod system).
+**Automatic checkpoints** (plugin, on Claude Code versions with mods).
 At the moments context would otherwise be lost, the plugin does what
 `/waypoint:set` does: from one prompt-cached fork of the conversation it
 drafts memories worth keeping and a waypoint, stores the memories, then saves
@@ -157,8 +157,17 @@ When:
 If drafting or saving fails, `/compact` and `/clear` ask whether to continue
 anyway; an auto-compaction proceeds unchanged. A waypoint is still saved when
 its memories fail to store, just without the links. Exits that bypass the command (ctrl+c, ctrl+d) are
-not checkpointed. Older Claude Code builds ignore the mod and keep the classic
-hooks.
+not checkpointed.
+
+**The "Vector Memory" box** (plugin). At a session's start and after `/clear`,
+a small box in the terminal says what happened: the waypoint was loaded, not
+loaded, not offered or not found, how many conversations were indexed, or what
+failed. New conversations of the project are indexed in the background. The
+first time, that can take a while in a project with many of them.
+
+Everything the plugin does by itself runs as a Claude Code mod. A Claude Code
+version without mods still gets the memory tools and the skills. There, load
+and save waypoints with `/waypoint:get` and `/waypoint:set`.
 
 **Conversation history** (requires `--enable-history`):
 ```

@@ -2,13 +2,12 @@
  * Run with: claude plugin test plugin
  */
 
-import { describe, expect, test } from "claude-code/testing";
-import type { EngineInterface } from "claude-code";
+import { describe, type Engine, expect, test } from "claude-code/testing";
 import type { StatusLine } from "./session-start.ts";
 
 type Drawn = string | { type: string; children?: readonly Drawn[] };
 
-const raise = ($: EngineInterface, surface: "terminal" | "desktop", data: StatusLine) =>
+const raise = ($: Engine, surface: "terminal" | "desktop", data: StatusLine) =>
   $.ui.render({
     plugin: "vector-memory",
     component: "status",
@@ -20,7 +19,7 @@ const raise = ($: EngineInterface, surface: "terminal" | "desktop", data: Status
 const textOf = (node: Drawn): string => (typeof node === "string" ? node : (node.children ?? []).map(textOf).join(""));
 
 /** The box's lines in a terminal. */
-async function lines($: EngineInterface, data: StatusLine): Promise<string[]> {
+async function lines($: Engine, data: StatusLine): Promise<string[]> {
   return ((await raise($, "terminal", data)).children ?? []).map(textOf);
 }
 

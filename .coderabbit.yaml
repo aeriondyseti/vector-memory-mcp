@@ -35,15 +35,7 @@ reviews:
     - path: "plugin/**/*.ts"
       instructions: |
         plugin/ ships separately (installed from a marketplace; only plugin/ is copied to the user's
-        machine), so it must stay self-contained: no imports from server/. Utilities it shares with the
-        server (ANSI codes, icons, message builders) are deliberately duplicated in
-        plugin/hooks/scripts/hooks-lib.ts. npm packages the hooks need go in plugin/package.json,
-        never the root package.json.
-    - path: "plugin/hooks/scripts/**/*.ts"
-      instructions: |
-        Classic Claude Code command hooks: standalone Bun processes started per event, reading the
-        hook input on stdin. They reach the MCP server over HTTP, discovering it via a per-project
-        lockfile (discoverServer in hooks-lib.ts).
+        machine), so it must stay self-contained: no imports from server/ and no npm packages.
     - path: "plugin/hooks/mods/**/*.ts"
       instructions: |
         Claude Code hooks modules ("mods"), loaded via `modules` in plugin/hooks/hooks.json. They run

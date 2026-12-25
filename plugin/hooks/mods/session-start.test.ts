@@ -2,8 +2,8 @@
  * Run with: claude plugin test plugin
  */
 
-import { describe, expect, mock, test } from "claude-code/testing";
-import type { EngineInterface, On } from "claude-code";
+import { describe, type Engine, expect, mock, test } from "claude-code/testing";
+import type { On } from "claude-code";
 import { ANSWER } from "./checkpoint.ts";
 import {
   indexingLine,
@@ -160,13 +160,13 @@ function harness(on: On, world: World): Harness {
   return h;
 }
 
-const start = ($: EngineInterface, source: "startup" | "resume" | "clear" | "compact") =>
+const start = ($: Engine, source: "startup" | "resume" | "clear" | "compact") =>
   $.classic.SessionStart({ source });
 
-const submit = ($: EngineInterface, text: string) =>
+const submit = ($: Engine, text: string) =>
   $.prompt.submit({ text, wait: false, origin: { kind: "composer" } });
 
-const clear = ($: EngineInterface) =>
+const clear = ($: Engine) =>
   $.command.run({
     command: "clear",
     args: "",
@@ -174,9 +174,12 @@ const clear = ($: EngineInterface) =>
     presentation: { isFullscreen: false, columns: 120 },
   });
 
+// The test environment has it, but the kit does not declare it.
+declare function setTimeout(run: () => void, ms: number): unknown;
+
 /** Lets work that nothing waits for go on until `isDone`. */
 async function settle(isDone: () => boolean): Promise<void> {
-  for (let i = 0; i < 20 && !isDone(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
+  for (let i = 0; i < 20 && !isDone(); i++) await new Promise<void>((resolve) => setTimeout(resolve, 5));
 }
 
 const entersWithWaypoint = [[expect.stringContaining("Newer.")]];

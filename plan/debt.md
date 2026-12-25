@@ -15,7 +15,7 @@ The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
 
 - **Shown at session start.** Built-in: `MEMORY.md`, an index with one line per memory, up to 200 lines or 25 KB.
   Vector memory: the latest waypoint with the memories it names; no index of the rest. The old roadmap meant the
-  session-start hook to show the pinned-memory menu; the `get_session_context` tool was built for that, but no hook
+  session start to show the pinned-memory menu; the `get_session_context` tool was built for that, but no hook
   calls it (nor `proactive_context`, meant for a prompt hook too).
 - **Finding a memory.** Built-in: the model sees its title in the index. Vector memory: the model has to think of
   searching.
@@ -38,8 +38,7 @@ well as with it on. The ideas `import-file-memories-on-first-run` and `keyword-t
 
 **Why it waits.** Recorded, not started.
 
-Concerns `server/transports/mcp/server.ts`, `server/transports/mcp/tools.ts`, `plugin/hooks/scripts/session-start.ts`,
-`plugin/hooks/scripts/session-clear.ts` and `plugin/hooks/mods/`. Source: Kevin, 2026-12-23. Worth fixing when: before
+Concerns `server/transports/mcp/server.ts`, `server/transports/mcp/tools.ts`, and `plugin/hooks/mods/`. Source: Kevin, 2026-12-23. Worth fixing when: before
 Kevin turns the built-in memory off (suggested).
 
 ## checkpoint-fails-with-nothing-to-fork
