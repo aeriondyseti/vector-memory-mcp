@@ -17,11 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Files without frontmatter `name` or a body are skipped; a failed sync is logged and never affects the tool call. New `fileMemorySync` option (`on` | `off`, default `on`).
 
 ### Changed
-- **Agents are told to search and save on their own initiative**: the server's instructions, which load in every session, and the `vector-memory-usage` skill now say when to do both. Before, they mentioned saving only on request.
-- **Skills name tools by their short names** (`search_memories`, not `mcp__vector-memory__search_memories`), because the prefix depends on how the server is installed and was wrong for the plugin.
+- **Agents are told to search and save on their own initiative**: the server's instructions, which load in every session, and the `vector-memory-usage` skill now say when to save without being asked, and the instructions also say when to search. They also say how to change what is stored: correct a memory of the same project, store a changed decision or preference anew, and never rewrite another project's memory. (skill-tool-names)
+- **Agents save and load a waypoint when asked, not by themselves**: the descriptions of `set_waypoint` and `get_waypoint` told them to do so at the end and start of every session, which worked against a choice to start fresh. (skill-tool-names)
+- **Skills name tools by their short names** (`search_memories`, not `mcp__vector-memory__search_memories`), because the prefix depends on how the server is installed and was wrong for the plugin. (skill-tool-names)
 
 ### Removed
-- **The `waypoint:workflow` skill**: the plugin's own hooks save and load waypoints, so the agent has nothing to manage. `/waypoint:set` and `/waypoint:get` stay.
+- **BREAKING: the `waypoint:workflow` skill**: the plugin's own hooks offer to save and load waypoints, so the agent has nothing to manage. `/waypoint:set` and `/waypoint:get` stay, and asking in words still works. (skill-tool-names)
 
 ### Fixed
 - **The waypoint loads in a new session**: the session-start hook was registered for `start`, a source Claude Code never sends, so it never ran; it is now registered for `startup`. `-p` and the SDK start fresh. A background session is asked at its first prompt, and only if you have it open then (Ctrl+Enter in the agents view); otherwise it starts fresh. (session-start-hook-matcher)

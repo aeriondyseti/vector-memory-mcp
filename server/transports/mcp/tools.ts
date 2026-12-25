@@ -506,7 +506,7 @@ export const reportMemoryUsefulnessTool: Tool = {
 
 export const setWaypointTool: Tool = {
   name: "set_waypoint",
-  description: `Save session waypoint for seamless resumption later. Use at end of work sessions or before context switches.
+  description: `Save session waypoint for seamless resumption later. Use when the user asks to save the session or their progress. A client with the vector-memory plugin offers it by itself.
 
 Creates a structured snapshot with:
 - summary: 2-3 sentences on goal and current status
@@ -565,7 +565,7 @@ Retrievable via get_waypoint. Only one waypoint per project—new waypoints over
 export const getWaypointTool: Tool = {
   name: "get_waypoint",
   description:
-    "Load the current project waypoint snapshot. Call at conversation start or when resuming a project.",
+    "Load the current project waypoint snapshot. Call when the user asks to resume earlier work or where things stood. A client with the vector-memory plugin offers it by itself at the start of a session, so don't call it unasked: the user may have chosen to start fresh.",
   inputSchema: {
     type: "object",
     properties: {

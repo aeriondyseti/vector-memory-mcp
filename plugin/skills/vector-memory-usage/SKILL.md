@@ -24,7 +24,7 @@ Search memories BEFORE making decisions or assumptions. The cost of an unnecessa
 ### Mandatory Search Triggers
 
 - **Architectural decisions** — before choosing a library, pattern, or approach, search for prior decisions on the same topic
-- **Debugging unfamiliar code** — search for implementation notes, known issues, or past resolutions
+- **Debugging unfamiliar code** — search for implementation notes, known issues, or past resolutions. Pass `include_resolved: true` to find problems that were solved
 - **Starting a new task** — search for relevant context, prior attempts, or related decisions
 - **Referential ambiguity** — when the user says "the project", "that bug", "last time", "as we discussed", search to resolve the reference
 - **Repeated patterns** — when implementing something similar to past work, search for the established pattern
@@ -44,9 +44,15 @@ Save as you go, without waiting to be asked. A session can end without warning, 
 - **The user states a preference or corrects you** — how they want something done, in general terms that apply next time
 - **Something took effort to find out** — a root cause, a workaround, an undocumented behavior, a setup step that isn't written down
 - **An approach failed** — what was tried and why it didn't work, so nobody tries it again
-- **Work stops partway** — what's done, what's next, and what it waits on
+- **Something is left for a later session** — store it as `next-step` or `blocker`, and set its status to `resolved` with `update_memories` once it's done. The state of the session itself belongs in a waypoint, which the plugin offers to save
 
-Search first. If a memory already covers it, update that one instead of adding another. "What to Store" and "What NOT to Store" say what makes a good memory. Never store passwords, tokens or keys.
+Search first, and look at each result's project:
+
+- **A memory of this project already covers it** — correct or complete that one with `update_memories`
+- **A decision or preference has changed** — store the new one. If the old one has a `key`, use the same key: the new one replaces it, and the old one is kept as history. If it has none, delete the old one
+- **Only another project's memory says it** — store your own. Never rewrite another project's memory, because that project then loses it
+
+"What to Store" and "What NOT to Store" say what makes a good memory. Never store passwords, tokens or keys.
 
 ## Writing Effective Search Queries
 
@@ -179,7 +185,7 @@ Updating preserves the memory ID, so any waypoint references to it remain valid.
 
 Call `delete_memories` when a memory is no longer relevant:
 
-- A decision was reversed entirely
+- A decision was reversed, and the memory has no `key` to replace it by
 - A feature was removed from the codebase
 - Information is outdated and misleading
 - A duplicate was accidentally created
@@ -210,4 +216,4 @@ These are the short names. Your tool list shows each one with a prefix that depe
 | `delete_memories` | Soft-delete outdated memories (recoverable) |
 | `report_memory_usefulness` | Feedback on memory quality |
 
-For session snapshots, the plugin itself offers to save and load waypoints. `/waypoint:set` and `/waypoint:get` do it on request.
+For session snapshots, the plugin itself offers to save and load waypoints, so don't do either unasked. If the user asks for it in words ("save my progress", "where were we"), call `set_waypoint` or `get_waypoint`. `/waypoint:set` and `/waypoint:get` are commands for the user to type; you can't run them.
