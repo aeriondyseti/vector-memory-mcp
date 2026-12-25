@@ -5,7 +5,7 @@
 `@aeriondyseti/vector-memory-mcp`: a local-first MCP server that gives AI assistants semantic memory (SQLite with
 vector, FTS5 and graph search, local ONNX embeddings, one global store shared by every project), plus a Claude Code
 plugin in `plugin/` with hooks, automatic waypoint checkpoints and skills. Published on npm and listed in the
-`aeriondyseti-plugins` marketplace; at 3.x and in use, released through hosted CI. Code from before this process was
+`aeriondyseti-plugins` marketplace; at 4.x and in use, released through hosted CI. Code from before this process was
 not reviewed under it. The full picture is in `docs/design.md`.
 
 ## Where things are
@@ -107,7 +107,7 @@ Code:
 
 Versions and releases:
 
-- **Semver, tagged `vX.Y.Z`; 3.x, in use, so MAJOR breaks a surface named in design.md's Public API.**
+- **Semver, tagged `vX.Y.Z`; 4.x, in use, so MAJOR breaks a surface named in design.md's Public API.**
   `package.json` is the single source of the version; `plugin/.claude-plugin/plugin.json` follows it. Changes
   collect under `## [Unreleased]` with no version; a release, its version and its tag are cut only on Kevin's word.
 - **The release gate is `.github/workflows/publish.yml`,** triggered by pushing a `v*` tag: it checks the tag equals

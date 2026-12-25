@@ -111,7 +111,7 @@ All edges live in one table, `graph_edges`, with a namespace on each end (`sourc
 
 ## What is built
 
-Through 3.2.0 and `[Unreleased]` in `CHANGELOG.md` (the changelog is the full record):
+Through 4.0.0 and `[Unreleased]` in `CHANGELOG.md` (the changelog is the full record):
 
 - Memories with attributes (pinned, archived, confidence, importance, expiry, quality score, episode, context,
   `occurred_at`), lifecycles (cumulative, superseding by `key`, open until resolved), write-time duplicate checks,
