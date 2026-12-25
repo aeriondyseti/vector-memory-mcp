@@ -1,4 +1,5 @@
 {
   "description": "Vector memory lifecycle hooks: waypoints loaded in a new session and saved at compaction, /clear and /exit, conversation indexing, and file-based memory sync",
+  "hooks": {},
   "modules": ["./mods/index.ts"]
 }

@@ -27,6 +27,11 @@ The gaps, from Claude Code's memory docs and this repo's code on 2026-12-23:
 - **Both on at once.** `SERVER_INSTRUCTIONS` tells the model not to use file-based notes, and Claude Code's own prompt
   tells it to. File-memory sync copies the memories but leaves that conflict.
 
+- **Two kinds of built-in memory.** In some sessions of Claude Code 2.1.358 it is no longer files but notes in the
+  person's account, which the model lists and reads through an MCP tool and could not write in the session that showed it
+  (seen by another agent, 2026-12-24). Other sessions still use files. By reading the code, file-memory sync would do
+  nothing in the first kind; nobody has tested that.
+
 Not established: what each system shows after a resume, after a compaction or in a subagent, and what each costs in
 tokens.
 
@@ -181,6 +186,8 @@ mode would be a pure MCP server that any client uses as it pleases (just memory 
 mode enables the full stack (HTTP server, conversation indexing, waypoint system, plugin hook support). This would
 simplify the setup for users who just want semantic memory without the Claude Code integration surface, and make the
 codebase boundary between core memory and integration features more explicit.
+
+The plugin no longer needs the HTTP server: only plugins up to 3.2.0 and other clients do.
 
 Part of the split exists since that was written: HTTP is off without `--plugin` (the config also has a transport mode,
 but no flag sets it), and history indexing is off without `--enable-history`. The tool list is still one set, with

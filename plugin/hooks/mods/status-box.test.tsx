@@ -45,6 +45,7 @@ describe("the status row", () => {
       return <Text>the app's own</Text>;
     });
 
+    // `engine` stands for what the app drew itself.
     expect((await raise($, "desktop", { mark: "done", text: "Waypoint loaded", detail: null })).type).toBe("engine");
   });
 });

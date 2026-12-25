@@ -17,7 +17,7 @@ reviews:
     - "!.github/**"
 
   path_instructions:
-    - path: "**/*.ts"
+    - path: "**/*.{ts,tsx}"
       instructions: |
         Runtime: Bun (not Node.js) for server/, scripts/ and tests/. Use bun:sqlite, Bun.file(), Bun.serve(), etc.
         Module resolution: Bundler — relative imports have no .js extension.
@@ -32,11 +32,11 @@ reviews:
         server/core/ contains all business logic, db, and type definitions.
         server/transports/ contains the MCP (stdio) and HTTP/SSE transport layers.
         The plugin never imports from server/.
-    - path: "plugin/**/*.ts"
+    - path: "plugin/**/*.{ts,tsx}"
       instructions: |
         plugin/ ships separately (installed from a marketplace; only plugin/ is copied to the user's
         machine), so it must stay self-contained: no imports from server/ and no npm packages.
-    - path: "plugin/hooks/mods/**/*.ts"
+    - path: "plugin/hooks/mods/**/*.{ts,tsx}"
       instructions: |
         Claude Code hooks modules ("mods"), loaded via `modules` in plugin/hooks/hooks.json. They run
         inside Claude Code's own mod environment, not Bun or Node: no Node/Bun APIs, no DOM; everything
@@ -44,7 +44,7 @@ reviews:
         MCP server, $.ui, $.clock). Hooks are `($, e, next)`; a failure must degrade to the default
         behaviour (`.catch(($, e, next) => next(e))`), never block the person.
         Pure helpers live in separate files (e.g. checkpoint.ts); code that calls `$` stays in index.ts.
-        Tests (*.test.ts here) use `claude-code/testing` and run with `claude plugin test plugin`,
+        Tests (*.test.ts and *.test.tsx here) use `claude-code/testing` and run with `claude plugin test plugin`,
         not bun:test.
     - path: "tests/**/*.ts"
       instructions: |

@@ -54,7 +54,7 @@ bun run benchmark:update     adds a new averaged section at the top of BENCHMARK
 bun run benchmark:graph      graph lane off vs on; --write adds it to BENCHMARKS.md
 bun run smoke                spawns a real server in a temp dir and drives its HTTP API; its last
                              sections are out of date, so it fails and then hangs
-docs/manual-checks.md        by hand, against Claude Code (written for 2.0)
+docs/manual-checks.md        by hand, against Claude Code (written for 2.0, except the part on the plugin's hooks)
 ```
 
 ## Rules for working here
@@ -64,8 +64,8 @@ Code:
   its TypeScript source directly, with no build step.
 - **`plugin/` never imports from `server/`.** Claude Code copies only `plugin/` to the user's machine, so it stays
   self-contained. It has no npm dependencies: a mod can't load any.
-- **The plugin's hooks are mods only.** `plugin/hooks/hooks.json` registers no command hook. A Claude Code without mods
-  gets the MCP server and the skills, and nothing by itself.
+- **The plugin's hooks are mods only.** `plugin/hooks/hooks.json` registers no command hook. Mods need Claude
+  Code 2.1.287 or later. Where they are turned off, people get the MCP server and the skills, and nothing by itself.
 - **Mods** (`plugin/hooks/mods/`) run inside Claude Code's mod environment, not Bun or Node: no Node or Bun APIs;
   everything outside the module goes through the engine interface `$`. A failure degrades to the default behaviour
   and never blocks the person. Pure helpers live in their own files (such as `checkpoint.ts`); code that calls `$`

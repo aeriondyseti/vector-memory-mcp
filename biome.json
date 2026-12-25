@@ -13,6 +13,7 @@
     "includes": [
       "server/**/*.ts",
       "plugin/**/*.ts",
+      "plugin/**/*.tsx",
       "tests/**/*.ts",
       "scripts/**/*.ts"
     ]

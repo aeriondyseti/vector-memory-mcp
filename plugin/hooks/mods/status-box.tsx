@@ -9,6 +9,8 @@ const MARKS = {
 
 const RULE_WIDTH = 42;
 const TITLE = "Vector Memory";
+const RULE_BEFORE_TITLE = "── ";
+const RULE_AFTER_TITLE = ` ${"─".repeat(RULE_WIDTH - RULE_BEFORE_TITLE.length - TITLE.length - 1)}`;
 
 export function statusBox(
   { Box, Text }: Pick<Elements["terminal"], "Box" | "Text">,
@@ -18,9 +20,9 @@ export function statusBox(
   return (
     <Box flexDirection="column">
       <Text color="cyan">
-        {"── "}
+        {RULE_BEFORE_TITLE}
         <Text bold>{TITLE}</Text>
-        {` ${"─".repeat(RULE_WIDTH - TITLE.length - 4)}`}
+        {RULE_AFTER_TITLE}
       </Text>
       <Text>
         {"  "}

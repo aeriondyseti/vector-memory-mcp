@@ -22,8 +22,11 @@ the merge.
 ## Choices made here
 
 - The mod reaches the server through its MCP connection, not HTTP, so no lockfile, port or `VECTOR_MEMORY_URL`.
-- The work runs in the background, and the first prompt waits for it only while a waypoint may still come. A mod can't
-  reach the server while the start hook runs, so the waypoint enters with the first prompt, not at the start.
+- The work runs in the background, and the first prompt waits for it only while a waypoint may still come (`-p` waits for
+  the server too, because a starting session doesn't know yet what it draws on). A mod can't reach the server while the
+  start hook runs, so the waypoint can't be the start hook's own context.
+- The waypoint is a row of its own (`$.session.append`), not a prompt's context, so it outlives a dropped prompt and an
+  answer that comes after the prompt went on. Measured: Claude Code doesn't take it along to a `/resume` or `/clear`.
 - Indexing holds nothing up. In a background session it starts at the first prompt, so the spare sessions of the agents
   view don't index.
 - The index folder is the one the session's transcript is in, which is right on Windows too.
@@ -53,3 +56,5 @@ that can't start), Ctrl+Enter and Enter from the agents view, and `-p`. Four con
 index for the first time, and the waypoint question came before that was done.
 
 `server/utils/formatting.ts` is deleted too: the server's copy of the old box builder, which nothing imported.
+
+Review round 1 (fleet) reviewed 1ca4385: 43 confirmed, 11 nitpicks, 1 refuted. All fixed.

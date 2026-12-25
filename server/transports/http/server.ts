@@ -63,8 +63,9 @@ async function findAvailablePort(
 /**
  * Per-project lock path under the global data directory. Keyed by a hash of
  * the canonical project path, so a client that knows its cwd can compute the
- * same path without any per-repo files. Plugins up to 3.2.0 do, and they run
- * the newest server.
+ * same path without any per-repo files. In released plugins up to 3.2.0, the
+ * hooks do that, and those plugins start this server as `@latest`, so it has
+ * to keep writing the lock. The plugin in this repo uses MCP instead.
  */
 export function globalLockPath(project: string): string {
   const hash = createHash("sha256").update(project).digest("hex").slice(0, 16);
@@ -76,7 +77,8 @@ function legacyLockPath(): string {
 }
 
 /**
- * Write lockfiles so hooks can discover which port this server bound to.
+ * Write lockfiles so plugins up to 3.2.0 and other HTTP clients can discover
+ * which port this server bound to.
  * Written after the HTTP server successfully binds.
  *
  * Writes the global per-project lock, plus the legacy per-repo lock when a

@@ -205,7 +205,6 @@ export class ConversationHistoryService {
     let skipped = 0;
     const errors: string[] = [];
     const details: SessionIndexDetail[] = [];
-    const updated: IndexedSession[] = [];
 
     for (const file of sessionFiles) {
       const existing = indexState.get(file.sessionId);
@@ -217,7 +216,7 @@ export class ConversationHistoryService {
 
       try {
         const state = await this.indexSession(file, indexState);
-        updated.push(state);
+        this.saveIndexState([state]); // one by one: a run that is cut short keeps its progress
         indexed++;
         details.push({
           sessionId: file.sessionId,
@@ -233,7 +232,6 @@ export class ConversationHistoryService {
       }
     }
 
-    this.saveIndexState(updated);
     return { indexed, skipped, errors, details };
   }
 

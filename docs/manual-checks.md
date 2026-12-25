@@ -85,14 +85,17 @@ rm -rf "$FRESH"
 
 ## B. Plugin hooks
 
-The plugin's mod, in a Claude Code with mods. Each check needs a project with a saved waypoint and an earlier
-conversation. Load this repo's plugin with `claude --plugin-dir "$PACKAGE_DIR/plugin"`.
+The plugin's mod, in Claude Code 2.1.287 or later. Unless a check says otherwise, use a project with a saved waypoint
+and an earlier conversation. Load this repo's plugin with `claude --plugin-dir "$PACKAGE_DIR/plugin"`.
 
 - [ ] A new terminal session asks whether to load the waypoint, before any prompt
 - [ ] *Load waypoint*: the box says "Waypoint loaded" with its age and branch, and Claude knows its content at the first
   prompt
 - [ ] *Start fresh*: the box says "Waypoint not loaded", and Claude doesn't know it
 - [ ] The box says how many conversations were indexed, when any were new
+- [ ] `claude "<a prompt>"`, with the question left open for a minute, then *Load waypoint*: Claude knows it in that turn
+  or the next one
+- [ ] *Load waypoint*, then `/resume` to another conversation: Claude doesn't know the waypoint there
 - [ ] `/clear` asks to save, then loads the waypoint just saved without asking again
 - [ ] A project without a waypoint: the box says so, and nothing is asked
 - [ ] With the server turned off in `/mcp`: the box says that it isn't connected, and prompts still work

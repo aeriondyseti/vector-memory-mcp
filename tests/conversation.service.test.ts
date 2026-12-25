@@ -128,6 +128,37 @@ describe("ConversationHistoryService", () => {
       expect(result.skipped).toBe(0);
     });
 
+    test("keeps the progress of a run that is cut short", async () => {
+      const mockRepo = createMockRepository();
+      const files = ["session-1", "session-2"].map((sessionId) => ({
+        filePath: `/tmp/${sessionId}.jsonl`,
+        sessionId,
+        project: "test-project",
+        lastModified: new Date("2026-03-03T12:00:00Z"),
+      }));
+      const parser = createMockParser(files, [makeMessage(0)]);
+      const cutShort = new Promise<void>((resolve) => {
+        parser.parse = mock((filePath: string) => {
+          if (filePath.includes("session-1")) return Promise.resolve([makeMessage(0)]);
+          resolve();
+          return new Promise<ParsedMessage[]>(() => {}); // the server stops here
+        });
+      });
+      const service = new ConversationHistoryService(
+        mockRepo,
+        createMockEmbeddings(),
+        makeConfig(),
+        dbPath,
+        parser
+      );
+
+      void service.indexConversations();
+      await cutShort;
+
+      const { sessions } = await service.listIndexedSessions();
+      expect(sessions.map((s) => s.sessionId)).toEqual(["session-1"]);
+    });
+
     test("indexes new session files", async () => {
       const config = makeConfig();
       const mockRepo = createMockRepository();
