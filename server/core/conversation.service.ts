@@ -162,10 +162,6 @@ export class ConversationHistoryService {
     );
   }
 
-  private saveIndexState(session: IndexedSession): void {
-    this.repository.upsertIndexState([session]);
-  }
-
   async indexConversations(
     path?: string,
     since?: Date
@@ -255,8 +251,8 @@ export class ConversationHistoryService {
         firstMessageAt: file.lastModified,
         lastMessageAt: file.lastModified,
       };
+      await this.repository.replaceSession(session, []);
       indexState.set(file.sessionId, session);
-      this.saveIndexState(session);
       return session;
     }
 
